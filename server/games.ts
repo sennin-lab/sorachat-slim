@@ -28,7 +28,7 @@ const COLUMNS = "message_id, conversation_id, kind, status, creator_id, state";
 
 // WebSocket（game-action）と HTTP の両方で使う、操作の入力の形
 export const gameActionInput = z.object({
-  action: z.enum(["join", "start", "cancel", "move", "buzz", "answer", "next", "hand", "guess", "tap", "react"]),
+  action: z.enum(["join", "start", "cancel", "move", "buzz", "answer", "next", "hand", "guess", "tap", "react", "roll", "pick", "shoot"]),
   index: z.number().int().optional(),
   choice: z.number().int().optional(),
   hand: z.enum(["rock", "scissors", "paper"]).optional(),

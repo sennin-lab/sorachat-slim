@@ -2892,3 +2892,56 @@ button.profile-avatar { padding: 0; font: inherit; color: inherit; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ---- 地雷ゲームの盤面（3×3） ---- */
+.mine-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  gap: 8px;
+  justify-content: center;
+  margin: 8px 0;
+}
+.mine-cell {
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 22px;
+  line-height: 1;
+  padding: 0;
+}
+.mine-cell:not(:disabled) { cursor: pointer; }
+.mine-cell:not(:disabled):active { opacity: 0.7; }
+.mine-cell.is-picked { border-color: var(--accent, #3b82f6); }
+.game-players li.is-out { opacity: 0.55; }
+
+/* ノートの詳細：画面の中央に出るウィンドウ（見た目は Instagram の投稿ウィンドウに近づける） */
+.note-backdrop { place-items: center; padding: 20px; }
+.note-window {
+  width: min(420px, 100%);
+  max-height: min(640px, 86dvh);
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: var(--panel);
+  overflow: hidden;
+  box-shadow: 0 16px 48px rgba(15, 23, 42, 0.22);
+  animation: sc-pop-in 0.2s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+.note-window.is-closing { animation: fade-out 0.22s ease both; }
+.note-window-head {
+  flex: none;
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.note-window-head strong { text-align: center; font-size: 16px; }
+.note-window-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+/* シューティング：レーンは地雷ゲームのマスと同じ見た目 */
+.shoot-lanes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+.shoot-lanes .mine-cell { width: 100%; height: 44px; min-width: 0; }
+.shoot-lanes .mine-cell.is-target { border-color: var(--accent, #3b82f6); }

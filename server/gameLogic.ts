@@ -2,7 +2,7 @@
 // 状態の更新（reduce）と、各人に見せてよい形への変換（viewOf）だけを担当する。
 // 答えや相手の手など、まだ見せてはいけない情報は viewOf で取り除く。
 
-export const GAME_KINDS = ["tictactoe", "quiz", "janken", "guess", "tap", "reflex"] as const;
+export const GAME_KINDS = ["tictactoe", "quiz", "janken", "guess", "tap", "reflex", "dice", "mine", "shoot"] as const;
 export type GameKind = (typeof GAME_KINDS)[number];
 export type GameStatus = "waiting" | "playing" | "finished";
 export type Hand = "rock" | "scissors" | "paper";
@@ -15,7 +15,10 @@ export const GAME_CONFIG: Record<GameKind, { min: number; max: number }> = {
   janken: { min: 2, max: 10 },
   guess: { min: 2, max: 10 },
   tap: { min: 2, max: 10 },
-  reflex: { min: 2, max: 8 }
+  reflex: { min: 2, max: 8 },
+  dice: { min: 2, max: 8 },
+  mine: { min: 2, max: 8 },
+  shoot: { min: 2, max: 8 }
 };
 
 // 連打バトル：1秒あたりに数えてよい最大の回数（端末の連打の上限より少し多め）と、最初の余裕
@@ -23,6 +26,13 @@ export const TAP_MAX_PER_SECOND = 14;
 export const TAP_GRACE = 15;
 // 反射神経バトル：何ラウンドやるか
 export const REFLEX_ROUNDS = 3;
+// ダイス勝負：何回振るか
+export const DICE_ROUNDS = 3;
+// 地雷ゲーム：マスの数（地雷は1つ）
+export const MINE_CELLS = 9;
+// シューティング：何回撃つか、レーンの数（的は1つ）
+export const SHOOT_ROUNDS = 3;
+export const SHOOT_LANES = 5;
 
 export const GUESS_MAX = 100;
 export const QUIZ_ROUNDS = 5;
@@ -73,7 +83,13 @@ export const TIMING = {
   reflexWaitMin: 2_000, // 反射神経：GO までの待ち時間（最短）
   reflexWaitMax: 5_000, // 反射神経：GO までの待ち時間（最長）
   reflexGoWindow: 4_000, // GO のあと、押すまでの時間（押さない人は失敗扱い）
-  reflexReveal: 3_000 // 結果を見せてから次のラウンドへ
+  reflexReveal: 3_000, // 結果を見せてから次のラウンドへ
+  diceRoll: 12_000, // ダイス勝負：振るまで（振らなかった人はランダムの目）
+  diceReveal: 5_000, // ダイス勝負：結果を見せてから次の回へ
+  mineTurn: 15_000, // 地雷ゲーム：マスを選ぶまで（選ばなかったらランダム）
+  mineReveal: 5_000, // 地雷ゲーム：結果を見せてから次の番へ
+  shootAim: 12_000, // シューティング：撃つまで（撃たなかった人はランダムのレーン）
+  shootReveal: 5_000 // シューティング：結果を見せてから次の回へ
 } as const;
 export type QuizQuestion = { q: string; options: string[]; answer: number };
 type QuizResult = { answer: number; choice: number | null; by: string | null; correct: boolean };
@@ -124,7 +140,44 @@ type ReflexPlay = {
   last: ReflexResult | null;
   deadline: number | null;
 };
-export type Play = TttPlay | QuizPlay | JankenPlay | GuessPlay | TapPlay | ReflexPlay;
+type DiceResult = { round: number; top: number | null; rolls: Record<string, number>; winners: string[] };
+type DicePlay = {
+  kind: "dice";
+  round: number;
+  phase: "roll" | "revealed" | "done";
+  rolls: Record<string, number>;
+  last: DiceResult | null;
+  scores: Record<string, number>;
+  deadline: number | null;
+};
+type MineResult = { by: string; index: number; hit: boolean };
+type MinePlay = {
+  kind: "mine";
+  alive: string[];
+  // alive の中で、今マスを選ぶ人の位置
+  turn: number;
+  phase: "pick" | "revealed" | "done";
+  // 地雷のマス（秘密。結果が出るまで画面に送らない）
+  mine: number;
+  last: MineResult | null;
+  out: string[];
+  champion: string | null;
+  deadline: number | null;
+};
+type ShootResult = { round: number; target: number; shots: Record<string, number>; hitters: string[] };
+type ShootPlay = {
+  kind: "shoot";
+  round: number;
+  phase: "aim" | "revealed" | "done";
+  // 的のレーン（秘密。結果が出るまで画面に送らない）
+  target: number;
+  // 撃ったレーン（結果が出るまで見せない）
+  shots: Record<string, number>;
+  last: ShootResult | null;
+  scores: Record<string, number>;
+  deadline: number | null;
+};
+export type Play = TttPlay | QuizPlay | JankenPlay | GuessPlay | TapPlay | ReflexPlay | DicePlay | MinePlay | ShootPlay;
 
 // DB に保存する形（答えや秘密の数字も含むので、そのままでは画面に出さない）
 export type Stored = { players: string[]; cancelled: boolean; play: Play | null };
@@ -197,12 +250,47 @@ export type GameView = {
     // GO の前は秘密（待ち時間を見せない）。GO のあとは押すまでの残り
     deadlineIn: number | null;
   };
+  dice: null | {
+    round: number;
+    total: number;
+    phase: "roll" | "revealed" | "done";
+    // 振った人（目は結果が出るまで見せない）
+    rolledBy: string[];
+    myRoll: number | null;
+    last: DiceResult | null;
+    scores: Record<string, number>;
+    deadlineIn: number | null;
+  };
+  shoot: null | {
+    round: number;
+    total: number;
+    phase: "aim" | "revealed" | "done";
+    lanes: number;
+    // 撃った人（レーンは結果が出るまで見せない）
+    shotBy: string[];
+    myLane: number | null;
+    last: ShootResult | null;
+    scores: Record<string, number>;
+    deadlineIn: number | null;
+  };
+  mine: null | {
+    alive: string[];
+    out: string[];
+    turn: string | null;
+    phase: "pick" | "revealed" | "done";
+    cells: number;
+    // 地雷の場所は、マスを選んだあとだけ見せる
+    mine: number | null;
+    last: MineResult | null;
+    champion: string | null;
+    deadlineIn: number | null;
+  };
 };
 
 export type GameAction = {
   // tick は制限時間のタイマーからだけ送る（画面からは送らない）
   // tap：連打バトルの回数（value）。react：反射神経バトルで押した（反応時間は下の rttMs で補正する）
-  action: "join" | "start" | "cancel" | "move" | "buzz" | "answer" | "next" | "hand" | "guess" | "tap" | "react" | "tick";
+  action: "join" | "start" | "cancel" | "move" | "buzz" | "answer" | "next" | "hand" | "guess" | "tap" | "react" | "roll" | "pick" | "shoot" | "tick";
   index?: number;
   choice?: number;
   hand?: Hand;
@@ -257,6 +345,38 @@ function startPlay(kind: GameKind, players: string[], random: () => number, now:
       scores,
       result: null,
       deadline: now + TIMING.quizQuestion
+    };
+  }
+  if (kind === "dice") {
+    const scores: Record<string, number> = {};
+    for (const uid of players) scores[uid] = 0;
+    return { kind, round: 1, phase: "roll", rolls: {}, last: null, scores, deadline: now + TIMING.diceRoll };
+  }
+  if (kind === "mine") {
+    return {
+      kind,
+      alive: [...players],
+      turn: 0,
+      phase: "pick",
+      mine: Math.floor(random() * MINE_CELLS),
+      last: null,
+      out: [],
+      champion: null,
+      deadline: now + TIMING.mineTurn
+    };
+  }
+  if (kind === "shoot") {
+    const scores: Record<string, number> = {};
+    for (const uid of players) scores[uid] = 0;
+    return {
+      kind,
+      round: 1,
+      phase: "aim",
+      target: Math.floor(random() * SHOOT_LANES),
+      shots: {},
+      last: null,
+      scores,
+      deadline: now + TIMING.shootAim
     };
   }
   if (kind === "janken") {
@@ -323,6 +443,42 @@ function nextReflexRound(play: ReflexPlay, random: () => number, now: number) {
 
 // 制限時間を過ぎていたら、サーバーが次へ進める（押し忘れ・出し忘れで止まらないように）
 function applyDeadline(play: Play, players: string[], now: number, random: () => number) {
+  if (play.kind === "dice") {
+    if (play.phase === "done" || typeof play.deadline !== "number" || play.deadline > now) return;
+    if (play.phase === "roll") {
+      // 振らなかった人は、ランダムの目を振ったことにする
+      for (const uid of players) {
+        if (!(uid in play.rolls)) play.rolls[uid] = 1 + Math.floor(random() * 6);
+      }
+      resolveDice(play, players, now);
+      return;
+    }
+    diceNext(play, now);
+    return;
+  }
+  if (play.kind === "shoot") {
+    if (play.phase === "done" || typeof play.deadline !== "number" || play.deadline > now) return;
+    if (play.phase === "aim") {
+      // 撃たなかった人は、ランダムのレーンを撃ったことにする
+      for (const uid of players) {
+        if (!(uid in play.shots)) play.shots[uid] = Math.floor(random() * SHOOT_LANES);
+      }
+      resolveShoot(play, players, now);
+      return;
+    }
+    shootNext(play, random, now);
+    return;
+  }
+  if (play.kind === "mine") {
+    if (play.phase === "done" || typeof play.deadline !== "number" || play.deadline > now) return;
+    if (play.phase === "pick") {
+      // 選ばなかった人は、ランダムのマスを選んだことにする
+      mineHit(play, Math.floor(random() * MINE_CELLS), now);
+      return;
+    }
+    mineNext(play, random, now);
+    return;
+  }
   if (play.kind === "tap") {
     if (play.phase === "done" || typeof play.deadline !== "number" || play.deadline > now) return;
     if (play.phase === "count") {
@@ -389,6 +545,110 @@ function applyDeadline(play: Play, players: string[], now: number, random: () =>
     }
     jankenAction(play, "", { action: "next" }, now);
   }
+}
+
+// ダイス勝負の1回を締める：一番大きい目の人に1点（同じ目の人は全員に1点）
+function resolveDice(play: DicePlay, players: string[], now: number) {
+  const rolls = { ...play.rolls };
+  const values = players.filter((uid) => uid in rolls).map((uid) => rolls[uid]);
+  const top = values.length ? Math.max(...values) : null;
+  const winners = top === null ? [] : players.filter((uid) => uid in rolls && rolls[uid] === top);
+  for (const uid of winners) play.scores[uid] = (play.scores[uid] ?? 0) + 1;
+  play.last = { round: play.round, top, rolls, winners };
+  play.rolls = {};
+  play.phase = "revealed";
+  play.deadline = now + TIMING.diceReveal;
+}
+
+function diceNext(play: DicePlay, now: number) {
+  if (play.round >= DICE_ROUNDS) {
+    play.phase = "done";
+    play.deadline = null;
+    return;
+  }
+  play.round += 1;
+  play.phase = "roll";
+  play.rolls = {};
+  play.deadline = now + TIMING.diceRoll;
+}
+
+function diceAction(play: DicePlay, players: string[], me: string, input: GameAction, now: number, random: () => number) {
+  if (input.action !== "roll") throw new GameError("この操作はできません。");
+  if (play.phase !== "roll") throw new GameError("今は振れません。");
+  if (me in play.rolls) throw new GameError("もう振っています。");
+  play.rolls[me] = 1 + Math.floor(random() * 6);
+  if (players.every((uid) => uid in play.rolls)) resolveDice(play, players, now);
+}
+
+// シューティング：全員が撃つと結果が出る。的のレーンを撃った人に1点（同時に当たった人は全員に1点）
+function resolveShoot(play: ShootPlay, players: string[], now: number) {
+  const shots = { ...play.shots };
+  const hitters = players.filter((uid) => uid in shots && shots[uid] === play.target);
+  for (const uid of hitters) play.scores[uid] = (play.scores[uid] ?? 0) + 1;
+  play.last = { round: play.round, target: play.target, shots, hitters };
+  play.shots = {};
+  play.phase = "revealed";
+  play.deadline = now + TIMING.shootReveal;
+}
+
+function shootNext(play: ShootPlay, random: () => number, now: number) {
+  if (play.round >= SHOOT_ROUNDS) {
+    play.phase = "done";
+    play.deadline = null;
+    return;
+  }
+  play.round += 1;
+  play.phase = "aim";
+  // 的の場所は、回ごとにランダムに決め直す
+  play.target = Math.floor(random() * SHOOT_LANES);
+  play.shots = {};
+  play.deadline = now + TIMING.shootAim;
+}
+
+function shootAction(play: ShootPlay, players: string[], me: string, input: GameAction, now: number) {
+  if (input.action !== "shoot") throw new GameError("この操作はできません。");
+  if (play.phase !== "aim") throw new GameError("今は撃てません。");
+  if (me in play.shots) throw new GameError("もう撃っています。");
+  if (!isIndex(input.index, SHOOT_LANES)) throw new GameError("レーンが正しくありません。");
+  play.shots[me] = input.index;
+  if (players.every((uid) => uid in play.shots)) resolveShoot(play, players, now);
+}
+
+// 地雷ゲーム：選んだマスが地雷なら脱落。結果を見せたあと、次の番へ（脱落した人の次の人が、脱落の後の位置に来る）
+function mineHit(play: MinePlay, index: number, now: number) {
+  const picker = play.alive[play.turn];
+  const hit = index === play.mine;
+  play.last = { by: picker, index, hit };
+  if (hit) {
+    play.out.push(picker);
+    play.alive = play.alive.filter((uid) => uid !== picker);
+    if (play.alive.length === 1) play.champion = play.alive[0];
+  }
+  play.phase = "revealed";
+  play.deadline = now + TIMING.mineReveal;
+}
+
+function mineNext(play: MinePlay, random: () => number, now: number) {
+  if (play.champion) {
+    play.phase = "done";
+    play.deadline = null;
+    return;
+  }
+  const hit = play.last?.hit ?? false;
+  play.turn = hit ? play.turn % play.alive.length : (play.turn + 1) % play.alive.length;
+  // 地雷の場所は、番ごとにランダムに決め直す
+  play.mine = Math.floor(random() * MINE_CELLS);
+  play.last = null;
+  play.phase = "pick";
+  play.deadline = now + TIMING.mineTurn;
+}
+
+function mineAction(play: MinePlay, me: string, input: GameAction, now: number) {
+  if (input.action !== "pick") throw new GameError("この操作はできません。");
+  if (play.phase !== "pick") throw new GameError("今は選べません。");
+  if (play.alive[play.turn] !== me) throw new GameError("自分の番ではありません。");
+  if (!isIndex(input.index, MINE_CELLS)) throw new GameError("マスが正しくありません。");
+  mineHit(play, input.index, now);
 }
 
 const isIndex = (value: unknown, max: number): value is number =>
@@ -565,6 +825,12 @@ function playAction(play: Play, players: string[], me: string, input: GameAction
     quizAction(play, players, me, input, now);
   } else if (play.kind === "janken") {
     jankenAction(play, me, input, now);
+  } else if (play.kind === "dice") {
+    diceAction(play, players, me, input, now, random);
+  } else if (play.kind === "mine") {
+    mineAction(play, me, input, now);
+  } else if (play.kind === "shoot") {
+    shootAction(play, players, me, input, now);
   } else {
     guessAction(play, me, input);
   }
@@ -646,7 +912,10 @@ export function viewOf(kind: GameKind, creator: string, stored: Stored, status: 
     janken: null,
     guess: null,
     tap: null,
-    reflex: null
+    reflex: null,
+    dice: null,
+    mine: null,
+    shoot: null
   };
   const play = stored.play;
   if (!play) return view;
@@ -703,6 +972,41 @@ export function viewOf(kind: GameKind, creator: string, stored: Stored, status: 
       last: play.last,
       // GO の前は待ち時間を見せない（押すタイミングを知られないように）
       deadlineIn: play.phase === "wait" ? null : remainingOf(play, now)
+    };
+  } else if (play.kind === "dice") {
+    view.dice = {
+      round: play.round,
+      total: DICE_ROUNDS,
+      phase: play.phase,
+      rolledBy: Object.keys(play.rolls),
+      myRoll: play.rolls[viewer] ?? null,
+      last: play.last,
+      scores: { ...play.scores },
+      deadlineIn: remainingOf(play, now)
+    };
+  } else if (play.kind === "shoot") {
+    view.shoot = {
+      round: play.round,
+      total: SHOOT_ROUNDS,
+      phase: play.phase,
+      lanes: SHOOT_LANES,
+      shotBy: Object.keys(play.shots),
+      myLane: play.shots[viewer] ?? null,
+      last: play.last,
+      scores: { ...play.scores },
+      deadlineIn: remainingOf(play, now)
+    };
+  } else if (play.kind === "mine") {
+    view.mine = {
+      alive: [...play.alive],
+      out: [...play.out],
+      turn: play.phase === "done" ? null : (play.alive[play.turn] ?? null),
+      phase: play.phase,
+      cells: MINE_CELLS,
+      mine: play.phase === "pick" ? null : play.mine,
+      last: play.last,
+      champion: play.champion,
+      deadlineIn: remainingOf(play, now)
     };
   } else {
     const revealed = status === "finished";

@@ -8,7 +8,10 @@ export const GAME_TITLES: Record<GameKind, string> = {
   janken: "じゃんけん大会",
   guess: "数当て",
   tap: "連打バトル",
-  reflex: "反射神経バトル"
+  reflex: "反射神経バトル",
+  dice: "ダイス勝負",
+  mine: "地雷ゲーム",
+  shoot: "シューティング"
 };
 
 // 操作を送る関数。成功なら true、できなかったら false（Promise でも、何も返さなくてもよい）
@@ -180,6 +183,9 @@ function GameBody({ game, names, onAction, onExpand }: Props & { onExpand?: () =
       {game.guess && <Guess game={game} nameOf={nameOf} canPlay={canPlay} onAction={onAction} />}
       {game.tap && <TapBattle game={game} nameOf={nameOf} canPlay={canPlay} onAction={onAction} />}
       {game.reflex && <ReflexBattle game={game} nameOf={nameOf} canPlay={canPlay} onAction={onAction} />}
+      {game.dice && <Dice game={game} nameOf={nameOf} canPlay={canPlay} onAction={onAction} />}
+      {game.mine && <Mine game={game} nameOf={nameOf} canPlay={canPlay} onAction={onAction} />}
+      {game.shoot && <Shooting game={game} nameOf={nameOf} canPlay={canPlay} onAction={onAction} />}
 
       {finished && game.cancelled && <p className="game-result">ゲームは中止されました</p>}
       {game.status !== "waiting" && isCreator && !finished && (
@@ -604,6 +610,254 @@ function TapBattle({ game, nameOf, canPlay, onAction }: Sub) {
 }
 
 // ---- 反射神経バトル（GO で一番早く押した人が1点。3ラウンド）----
+const DIE_FACE = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+
+// ダイス勝負：全員が振ると結果が出る（振らなかった人は、時間切れのときランダムの目）
+function Dice({ game, nameOf, canPlay, onAction }: Sub) {
+  const d = game.dice!;
+  const seconds = useCountdown(d.deadlineIn);
+  const ranking = game.players.map((uid) => ({ uid, score: d.scores[uid] ?? 0 })).sort((a, b) => b.score - a.score);
+
+  if (d.phase === "done") {
+    const top = ranking[0];
+    const tied = ranking.filter((r) => r.score === top.score).length > 1;
+    return (
+      <div className="dice">
+        <p className="game-result">{tied ? "同点で終わりました" : `${nameOf(top.uid)}が優勝！`}</p>
+        <ScoreList ranking={ranking} nameOf={nameOf} />
+      </div>
+    );
+  }
+
+  if (d.phase === "revealed" && d.last) {
+    const last = d.last;
+    const result =
+      last.top === null
+        ? "誰も振りませんでした"
+        : last.winners.length > 1
+          ? `${last.top}の目で同点。${last.winners.map((uid) => nameOf(uid)).join("、")}に1点`
+          : `${nameOf(last.winners[0])}が${last.top}の目で1点！`;
+    return (
+      <div className="dice">
+        <p className="game-meta">
+          第{d.round}回の結果
+          {seconds !== null && (
+            <>
+              {" ・ "}
+              <Timer seconds={seconds} label="次へ" />
+            </>
+          )}
+        </p>
+        <ul className="game-scores">
+          {Object.entries(last.rolls).map(([uid, value]) => (
+            <li key={uid}>
+              <span>{nameOf(uid)}</span>
+              <strong>
+                {DIE_FACE[value]} {value}
+              </strong>
+            </li>
+          ))}
+        </ul>
+        <p className="game-result">{result}</p>
+        <ScoreList ranking={ranking} nameOf={nameOf} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="dice">
+      <p className="game-meta">
+        第{d.round}回／全{d.total}回
+        {seconds !== null && (
+          <>
+            {" ・ "}
+            <Timer seconds={seconds} label="残り" />
+          </>
+        )}
+      </p>
+      {canPlay && d.myRoll === null && seconds !== null && <p className="game-meta">時間内に振らないと、ランダムの目になります</p>}
+      {canPlay && d.myRoll === null && (
+        <div className="game-actions">
+          <button type="button" className="btn-small accent" onClick={() => onAction("roll")}>
+            🎲 振る
+          </button>
+        </div>
+      )}
+      {d.myRoll !== null && <p className="game-result">あなたは {DIE_FACE[d.myRoll]} の目でした（結果を待っています）</p>}
+      <ul className="game-players">
+        {game.players.map((uid) => (
+          <li key={uid}>
+            {nameOf(uid)}
+            <small>{d.rolledBy.includes(uid) ? "　✓ 振りました" : "　…待っています"}</small>
+          </li>
+        ))}
+      </ul>
+      <ScoreList ranking={ranking} nameOf={nameOf} />
+    </div>
+  );
+}
+
+// 地雷ゲーム：自分の番に1マス選ぶ。地雷（💣）を踏んだ人は脱落。結果が出るまで地雷の場所は見せない
+function Mine({ game, nameOf, canPlay, onAction }: Sub) {
+  const m = game.mine!;
+  const seconds = useCountdown(m.deadlineIn);
+
+  if (m.phase === "done") {
+    return <p className="game-result">{m.champion ? `${nameOf(m.champion)}が生き残りました！` : "ゲームが終わりました"}</p>;
+  }
+
+  const myTurn = canPlay && m.phase === "pick" && m.turn === game.me;
+  const last = m.last;
+  const status =
+    m.phase === "pick" ? `${m.turn ? nameOf(m.turn) : ""}の番` : last ? `${nameOf(last.by)}が${last.hit ? "地雷を踏んで脱落！" : "セーフ"}` : "";
+
+  return (
+    <div className="mine">
+      <p className="game-meta">
+        {status}
+        {seconds !== null && (
+          <>
+            {" ・ "}
+            <Timer seconds={seconds} label={m.phase === "pick" ? "残り" : "次へ"} />
+          </>
+        )}
+      </p>
+      <div className="mine-grid">
+        {Array.from({ length: m.cells }, (_, i) => {
+          const picked = last && last.index === i ? (last.hit ? "💥" : "✓") : null;
+          const mark = picked ?? (m.mine === i ? "💣" : "");
+          return (
+            <button
+              key={i}
+              type="button"
+              className={`mine-cell${picked ? " is-picked" : ""}`}
+              disabled={!myTurn}
+              onClick={() => onAction("pick", { index: i })}
+              aria-label={`${i + 1}番目のマス`}
+            >
+              {mark}
+            </button>
+          );
+        })}
+      </div>
+      {myTurn && <p className="game-meta">マスを1つ選んでください。地雷を踏むと脱落します</p>}
+      <ul className="game-players">
+        {m.alive.map((uid) => (
+          <li key={uid}>
+            {nameOf(uid)}
+            <small>{m.phase === "pick" && uid === m.turn ? "　← 選んでいます" : ""}</small>
+          </li>
+        ))}
+        {m.out.map((uid) => (
+          <li key={uid} className="is-out">
+            {nameOf(uid)}
+            <small>　脱落</small>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// シューティング：的は1〜5番のどこかに隠れている。全員が1つ選んで撃つと結果が出る（時間切れは、撃たなかった人がランダムのレーン）
+function Shooting({ game, nameOf, canPlay, onAction }: Sub) {
+  const s = game.shoot!;
+  const seconds = useCountdown(s.deadlineIn);
+  const ranking = game.players.map((uid) => ({ uid, score: s.scores[uid] ?? 0 })).sort((a, b) => b.score - a.score);
+
+  if (s.phase === "done") {
+    const top = ranking[0];
+    const tied = ranking.filter((r) => r.score === top.score).length > 1;
+    return (
+      <div className="shoot">
+        <p className="game-result">{tied ? "同点で終わりました" : `${nameOf(top.uid)}が優勝！`}</p>
+        <ScoreList ranking={ranking} nameOf={nameOf} />
+      </div>
+    );
+  }
+
+  if (s.phase === "revealed" && s.last) {
+    const last = s.last;
+    const result =
+      last.hitters.length === 0
+        ? "はずれ！誰も的に当たりませんでした"
+        : last.hitters.length > 1
+          ? `${last.hitters.map((uid) => nameOf(uid)).join("、")}が命中！それぞれ1点`
+          : `${nameOf(last.hitters[0])}が命中！1点`;
+    return (
+      <div className="shoot">
+        <p className="game-meta">
+          第{s.round}回の結果
+          {seconds !== null && (
+            <>
+              {" ・ "}
+              <Timer seconds={seconds} label="次へ" />
+            </>
+          )}
+        </p>
+        <div className="shoot-lanes">
+          {Array.from({ length: s.lanes }, (_, i) => (
+            <div key={i} className={`mine-cell${i === last.target ? " is-target" : ""}`}>
+              {i === last.target ? "🎯" : i + 1}
+            </div>
+          ))}
+        </div>
+        <ul className="game-scores">
+          {Object.entries(last.shots).map(([uid, lane]) => (
+            <li key={uid}>
+              <span>{nameOf(uid)}</span>
+              <strong>{lane + 1}番のレーン</strong>
+            </li>
+          ))}
+        </ul>
+        <p className="game-result">{result}</p>
+        <ScoreList ranking={ranking} nameOf={nameOf} />
+      </div>
+    );
+  }
+
+  const myLane = s.myLane;
+  return (
+    <div className="shoot">
+      <p className="game-meta">
+        第{s.round}回／全{s.total}回
+        {seconds !== null && (
+          <>
+            {" ・ "}
+            <Timer seconds={seconds} label="残り" />
+          </>
+        )}
+      </p>
+      <p className="game-meta">的は1〜{s.lanes}番のどこかに隠れています。1つ選んで撃ってください</p>
+      {canPlay && myLane === null && seconds !== null && <p className="game-meta">時間内に撃たないと、ランダムのレーンになります</p>}
+      <div className="shoot-lanes">
+        {Array.from({ length: s.lanes }, (_, i) => (
+          <button
+            key={i}
+            type="button"
+            className={`mine-cell${myLane === i ? " is-picked" : ""}`}
+            disabled={!canPlay || myLane !== null}
+            onClick={() => onAction("shoot", { index: i })}
+            aria-label={`${i + 1}番のレーンを撃つ`}
+          >
+            {i + 1}
+          </button>
+        ))}
+      </div>
+      {myLane !== null && <p className="game-result">あなたは {myLane + 1}番のレーンを撃ちました（結果を待っています）</p>}
+      <ul className="game-players">
+        {game.players.map((uid) => (
+          <li key={uid}>
+            {nameOf(uid)}
+            <small>{s.shotBy.includes(uid) ? "　✓ 撃ちました" : "　…待っています"}</small>
+          </li>
+        ))}
+      </ul>
+      <ScoreList ranking={ranking} nameOf={nameOf} />
+    </div>
+  );
+}
+
 function ReflexBattle({ game, nameOf, canPlay, onAction }: Sub) {
   const r = game.reflex!;
   const seconds = useCountdown(r.deadlineIn);

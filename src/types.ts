@@ -82,7 +82,7 @@ export type PollView = {
   voterDetails: PollPerson[][] | null;
 };
 
-export type GameKind = "tictactoe" | "quiz" | "janken" | "guess" | "tap" | "reflex";
+export type GameKind = "tictactoe" | "quiz" | "janken" | "guess" | "tap" | "reflex" | "dice" | "mine" | "shoot";
 export type GameHand = "rock" | "scissors" | "paper";
 
 // ミニゲームの画面用の形（サーバーの gameLogic.ts の GameView と同じ）
@@ -148,6 +148,39 @@ export type GameView = {
     myMs: number | null;
     scores: Record<string, number>;
     last: { round: number; winner: string | null; times: Record<string, number | null>; falseStart: string[] } | null;
+    deadlineIn: number | null;
+  };
+  dice: null | {
+    round: number;
+    total: number;
+    phase: "roll" | "revealed" | "done";
+    rolledBy: string[];
+    myRoll: number | null;
+    last: { round: number; top: number | null; rolls: Record<string, number>; winners: string[] } | null;
+    scores: Record<string, number>;
+    deadlineIn: number | null;
+  };
+  // シューティング：的は結果が出るまで見せない。撃ったレーンも同じ
+  shoot: null | {
+    round: number;
+    total: number;
+    phase: "aim" | "revealed" | "done";
+    lanes: number;
+    shotBy: string[];
+    myLane: number | null;
+    last: { round: number; target: number; shots: Record<string, number>; hitters: string[] } | null;
+    scores: Record<string, number>;
+    deadlineIn: number | null;
+  };
+  mine: null | {
+    alive: string[];
+    out: string[];
+    turn: string | null;
+    phase: "pick" | "revealed" | "done";
+    cells: number;
+    mine: number | null;
+    last: { by: string; index: number; hit: boolean } | null;
+    champion: string | null;
     deadlineIn: number | null;
   };
 };

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, api, delete_, post } from "./api";
 import { Avatar } from "./Avatar";
-import { Icon } from "./Icon";
+import { useExitClose } from "./useExitClose";
 import { UserRow } from "./UserRow";
 import { useTap } from "./useTap";
 import type { NoteDetail } from "./types";
@@ -19,6 +19,7 @@ const clockOf = (iso: string) => new Date(iso).toLocaleTimeString("ja-JP", { hou
 
 // ノートの詳細。本文をダブルタップでいいね、下でコメントできる。投稿者は「いいねした人」も見られる
 export function NoteSheet({ noteId, onClose }: { noteId: string; onClose: () => void }) {
+  const { closing, close } = useExitClose(onClose);
   const [detail, setDetail] = useState<NoteDetail | null>(null);
   const [failed, setFailed] = useState(false);
   const [text, setText] = useState("");
@@ -86,14 +87,16 @@ export function NoteSheet({ noteId, onClose }: { noteId: string; onClose: () => 
   };
 
   return (
-    <div className="page note-page" role="dialog" aria-label="ノート">
-      <header className="page-bar">
-        <button onClick={onClose} aria-label="戻る">
-          <Icon name="back" size={26} />
-        </button>
-        <strong>ノート</strong>
-        <span />
-      </header>
+    <div className={`sheet-backdrop note-backdrop${closing ? " is-closing" : ""}`} onClick={() => close()}>
+      <div className={`note-window${closing ? " is-closing" : ""}`} role="dialog" aria-modal="true" aria-label="ノート" onClick={(e) => e.stopPropagation()}>
+        <header className="note-window-head">
+          <span />
+          <strong>ノート</strong>
+          <button type="button" className="modal-x" onClick={() => close()} aria-label="閉じる">
+            ×
+          </button>
+        </header>
+        <div className="note-window-body">
 
       {!detail && !failed && <p className="notice center">読み込み中…</p>}
       {failed && <p className="notice center error">ノートを読み込めませんでした。期限が切れたか、見られないノートです。</p>}
@@ -190,6 +193,8 @@ export function NoteSheet({ noteId, onClose }: { noteId: string; onClose: () => 
         </>
       )}
       {!detail && error && <p className="notice center error">{error}</p>}
+        </div>
+      </div>
     </div>
   );
 }

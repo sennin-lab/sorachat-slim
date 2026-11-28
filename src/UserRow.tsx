@@ -1,10 +1,7 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { type CSSProperties, type ReactNode } from "react";
 import { Avatar } from "./Avatar";
-import { useTap } from "./useTap";
 
 // 友だち・検索結果・メンバーで共通に使う1行（LINE の友だちリストのような見た目）
-// note を渡すと、アイコンの上に Instagram のようなノートの吹き出しを出す。
-// 吹き出しは、1回押すと詳細、2回押すといいね（行全体のタップより優先する）
 export function UserRow({
   userId,
   hasAvatar,
@@ -13,9 +10,6 @@ export function UserRow({
   right,
   onClick,
   check,
-  note,
-  onNoteOpen,
-  onNoteLike,
   index = 0
 }: {
   userId: string;
@@ -26,22 +20,12 @@ export function UserRow({
   onClick?: () => void;
   // 指定されたときは行全体が選択用のチェック行になる
   check?: { checked: boolean; disabled?: boolean };
-  note?: { id: string; body: string } | null;
-  onNoteOpen?: () => void;
-  onNoteLike?: () => void;
   index?: number;
 }) {
   const avatar = <Avatar userId={userId} hasAvatar={hasAvatar} name={name} size={50} />;
   const main = (
     <>
-      {note ? (
-        <span className="row-avatar has-note">
-          <NoteBubble text={note.body} onOpen={onNoteOpen} onLike={onNoteLike} />
-          {avatar}
-        </span>
-      ) : (
-        avatar
-      )}
+      {avatar}
       <span className="row-text">
         <strong>{name}</strong>
         {sub && <small>{sub}</small>}
@@ -96,35 +80,5 @@ export function UserRow({
         {right}
       </div>
     </li>
-  );
-}
-
-// ノートの吹き出し。1回押すと詳細、2回押すといいね（ハートが出る）
-export function NoteBubble({ text, onOpen, onLike }: { text: string; onOpen?: () => void; onLike?: () => void }) {
-  const [burst, setBurst] = useState(0);
-  const tap = useTap(onOpen, () => {
-    setBurst((n) => n + 1);
-    onLike?.();
-  });
-  return (
-    <>
-      <span
-        role="button"
-        tabIndex={0}
-        className="note-bubble"
-        onClick={(e) => tap(e)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") onOpen?.();
-        }}
-        aria-label={`ノート：${text}。押すと詳しく見られます`}
-      >
-        {text}
-      </span>
-      {burst > 0 && (
-        <span key={burst} className="note-heart" aria-hidden="true">
-          ♥
-        </span>
-      )}
-    </>
   );
 }
