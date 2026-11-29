@@ -44,8 +44,10 @@ export type Message = {
   id: string;
   conversationId: string;
   senderId: string;
-  // system はグループのお知らせ（参加・退出・削除・名前の変更）
-  kind: "text" | "contact" | "system" | "poll" | "game" | "call" | "stamp";
+  // system はグループのお知らせ（参加・退出・削除・名前の変更）。image は画像（送った日から3日で消える）
+  kind: "text" | "contact" | "system" | "poll" | "game" | "call" | "stamp" | "image";
+  // 画像（kind が image のとき）。expiresAt は削除される日時
+  image?: { expiresAt: string } | null;
   body: string | null;
   contact?: { id: string; username: string; displayName: string; hasAvatar: boolean } | null;
   // 投票（kind が poll のとき）。body は質問文

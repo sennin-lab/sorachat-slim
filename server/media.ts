@@ -108,3 +108,23 @@ export async function removeImage(path: string | null) {
     console.error("画像の削除（Turso）に失敗しました:", error);
   }
 }
+
+// 画像メッセージの保存期間（送った日から3日。過ぎたら images.ts が Turso とメッセージの行を完全に消す）
+export const IMAGE_RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
+
+export function imageExtension(type: string) {
+  return IMAGE_TYPES[type] ?? "bin";
+}
+
+// バイト列から画像を保存する（チャットの画像など、フォルダを指定して使う）
+export async function saveImageBuffer(buffer: Buffer, mimetype: string, folder: string) {
+  const path = `${folder}/${randomUUID()}.${imageExtension(mimetype)}`;
+  return saveBlob(path, buffer, mimetype);
+}
+
+// Turso から消す。失敗したら例外を投げる（期限切れの削除で、失敗した行を残すため）
+export async function deleteBlobOrThrow(path: string) {
+  forgetBlob(path);
+  await ensureBlobTable();
+  await tursoExecute("delete from sc_blobs where path = ?", [{ type: "text", value: path }]);
+}

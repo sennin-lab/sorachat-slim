@@ -27,6 +27,7 @@ import { isSocketOpen, onChatEvent, sendChat, sendGameAction, sendTyping } from 
 import { UserProfileSheet } from "./UserProfileSheet";
 import { AttachSheet } from "./AttachSheet";
 import { StampImage, StampSheet } from "./StampSheet";
+import { ChatImage, ImageViewer } from "./ChatImage";
 import { ensureStamps } from "./stampCache";
 import { PREFS_EVENT, getShowUnsent } from "./prefs";
 import { ContactSheet } from "./ContactSheet";
@@ -58,6 +59,7 @@ const messagePreview = (m: Message) => {
   if (m.kind === "game") return "ミニゲーム";
   if (m.kind === "call") return "通話";
   if (m.kind === "stamp") return "スタンプ";
+  if (m.kind === "image") return "画像";
   // 「\n」という文字のまま届いた改行は、一行の説明では空白にする
   return clipLongWords((m.body ?? "").replace(/\\n/g, " "));
 };
@@ -183,6 +185,10 @@ export function ChatView({
   const [friendship, setFriendship] = useState<FriendshipState | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
+  // 大きく見ている画像（メッセージのID）と、送信中かどうか
+  const [imageViewingId, setImageViewingId] = useState<string | null>(null);
+  const [sendingImage, setSendingImage] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [stampOpen, setStampOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [contactUser, setContactUser] = useState<ContactInfo | null>(null);
@@ -635,6 +641,26 @@ export function ChatView({
     }
   };
 
+  // 画像を送る（端末の写真から選ぶ）。保存は3日まで。送ったあとは吹き出しに出る
+  const sendImage = async (file: File) => {
+    setError("");
+    setSendingImage(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("clientId", newClientId());
+      if (replyTo?.id) form.append("replyToId", replyTo.id);
+      const message = await api<Message>(`/api/dm/${conversationId}/image`, { method: "POST", body: form });
+      upsert([message]);
+      setReplyTo(null);
+      onActivity();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSendingImage(false);
+    }
+  };
+
   // ミニゲームを作る（グループのトークだけ）。募集がトークに出る
   const createGame = async (kind: GameKind) => {
     setGameOpen(false);
@@ -730,6 +756,8 @@ export function ChatView({
   const singleTapAction = (m: Message): (() => void) | null => {
     if (m.kind === "contact" && m.contact) return () => setContactUser(m.contact ?? null);
     if (m.kind === "poll" && m.poll) return () => setPollViewingId(m.id);
+    // 画像は1回タップで大きく表示（2回タップはメニュー）
+    if (m.kind === "image" && m.image) return () => setImageViewingId(m.id);
     return null;
   };
 
@@ -1000,7 +1028,7 @@ export function ChatView({
                   <div className="bubble-line">
                     {mine && meta}
                     <div
-                      className={`bubble ${m.kind === "poll" && m.poll && !m.deleted ? "poll" : ""} ${m.kind === "game" && !m.deleted ? "game" : ""} ${m.kind === "stamp" && !m.deleted ? "stamp" : ""} ${m.deleted ? "deleted" : ""} ${m.status ? "pending" : ""} ${hasStatus ? "has-status" : ""}`}
+                      className={`bubble ${m.kind === "poll" && m.poll && !m.deleted ? "poll" : ""} ${m.kind === "game" && !m.deleted ? "game" : ""} ${m.kind === "stamp" && !m.deleted ? "stamp" : ""} ${m.kind === "image" && m.image && !m.deleted ? "photo" : ""} ${m.deleted ? "deleted" : ""} ${m.status ? "pending" : ""} ${hasStatus ? "has-status" : ""}`}
                       onContextMenu={(e) => e.preventDefault()}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -1017,6 +1045,8 @@ export function ChatView({
                             <small>@{m.contact.username}</small>
                           </span>
                         </button>
+                      ) : m.kind === "image" && m.image ? (
+                        <ChatImage messageId={m.id} />
                       ) : m.kind === "poll" && m.poll ? (
                         <PollCard poll={m.poll} onVote={(index) => void vote(m.id, index)} onOpen={() => setPollViewingId(m.id)} />
                       ) : m.kind === "stamp" && m.body ? (
@@ -1084,6 +1114,7 @@ export function ChatView({
       </div>
       </div>
 
+      {sendingImage && <p className="notice center">画像を送信しています…</p>}
       {error && <p className="error">{error}</p>}
 
       {replyTo && (
@@ -1229,6 +1260,10 @@ export function ChatView({
             setAttachOpen(false);
             setPollOpen(true);
           }}
+          onImage={() => {
+            setAttachOpen(false);
+            imageInputRef.current?.click();
+          }}
           onStamp={() => {
             setAttachOpen(false);
             setStampOpen(true);
@@ -1241,6 +1276,24 @@ export function ChatView({
                 }
               : undefined
           }
+        />
+      )}
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void sendImage(file);
+        }}
+      />
+      {imageViewingId && (
+        <ImageViewer
+          messageId={imageViewingId}
+          expiresAt={messages.find((m) => m.id === imageViewingId)?.image?.expiresAt ?? null}
+          onClose={() => setImageViewingId(null)}
         />
       )}
       {stampOpen && <StampSheet onPick={(id) => void sendStamp(id)} onClose={() => setStampOpen(false)} />}

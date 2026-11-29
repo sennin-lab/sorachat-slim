@@ -7,10 +7,13 @@ export function AttachSheet({
   onPoll,
   onGame,
   onStamp,
+  onImage,
   onClose
 }: {
   onContact: () => void;
   onPoll: () => void;
+  // 画像を選ぶ（端末の写真から）
+  onImage?: () => void;
   onStamp?: () => void;
   // グループのトークでだけ出す「ミニゲーム」
   onGame?: () => void;
@@ -38,6 +41,11 @@ export function AttachSheet({
         <button onClick={onPoll}>
           <Icon name="poll" size={22} /> <span>投票</span>
         </button>
+        {onImage && (
+          <button onClick={onImage}>
+            <Icon name="card" size={22} /> <span>画像</span>
+          </button>
+        )}
         {onStamp && (
           <button onClick={onStamp}>
             <Icon name="card" size={22} /> <span>スタンプ</span>

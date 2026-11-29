@@ -9,6 +9,8 @@ import { connectRealtime, onDataEvent, startDataSync } from "./realtime";
 import { refreshPush } from "./push";
 import { NotifyPrompt } from "./NotifyPrompt";
 import { OpenChatSheet } from "./OpenChatSheet";
+import { YouTubeSheet } from "./YouTubeSheet";
+import { BoardSheet } from "./BoardSheet";
 import { ChatBootScreen } from "./Loading";
 import { AddFriendSheet } from "./AddFriendSheet";
 import { FriendsTab } from "./FriendsTab";
@@ -75,6 +77,8 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
   const [showSettings, setShowSettings] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showOpenChats, setShowOpenChats] = useState(false);
+  const [showYouTube, setShowYouTube] = useState(false);
+  const [showBoard, setShowBoard] = useState(false);
   const [showNotifyPrompt, setShowNotifyPrompt] = useState(() => shouldAskNotify(me));
   const [showAdd, setShowAdd] = useState(false);
   // 友だちが増えた・減ったときに友だち一覧を取り直すための番号
@@ -313,6 +317,24 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
                   </button>
                 </li>
                 <li>
+                  <button onClick={() => setShowBoard(true)}>
+                    <span className="option-icon">
+                      <Icon name="file" size={20} />
+                    </span>
+                    掲示板
+                    <Icon name="chevron" size={18} className="chev" />
+                  </button>
+                </li>
+                <li>
+                  <button onClick={() => setShowYouTube(true)}>
+                    <span className="option-icon">
+                      <Icon name="play" size={20} />
+                    </span>
+                    YouTube
+                    <Icon name="chevron" size={18} className="chev" />
+                  </button>
+                </li>
+                <li>
                   <button onClick={() => setShowSettings(true)}>
                     <span className="option-icon">
                       <Icon name="settings" size={20} />
@@ -423,6 +445,8 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
           onFriendsChanged={bumpFriends}
         />
       )}
+      {showYouTube && <YouTubeSheet onClose={() => setShowYouTube(false)} />}
+      {showBoard && <BoardSheet onClose={() => setShowBoard(false)} />}
       {showOpenChats && (
         <OpenChatSheet
           onClose={() => setShowOpenChats(false)}

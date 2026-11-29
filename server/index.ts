@@ -16,7 +16,11 @@ import { openChats } from "./openchat.js";
 import { push } from "./push.js";
 import { senninai } from "./senninai.js";
 import { blocks } from "./blocks.js";
+import { board } from "./board.js";
 import { calls } from "./calls.js";
+import { surveys } from "./surveys.js";
+import { youtube } from "./youtube.js";
+import { startImageSweeper } from "./images.js";
 import { BlockedError } from "./messages.js";
 import { attachRealtime } from "./realtime.js";
 import { initializeMaintenanceSettings, maintenanceGate } from "./maintenance.js";
@@ -57,7 +61,10 @@ app.use("/api", openChats);
 app.use("/api", senninai);
 app.use("/api", blocks);
 app.use("/api", calls);
+app.use("/api", surveys);
 app.use("/api", admin);
+app.use("/api", board);
+app.use("/api", youtube);
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "見つかりません。" });
 });
@@ -94,5 +101,6 @@ server.listen(config.port, "0.0.0.0", () => {
   initializeMaintenanceSettings().catch((error) => console.error("メンテナンス設定の初期化に失敗しました", error));
   reloadIpBans().catch((error) => console.error("IP BAN の一覧を読めませんでした", error));
   // 再起動前に始まったミニゲームの制限時間を引き継ぐ
+  startImageSweeper();
   resumeGameTimers().catch((error) => console.error("ミニゲームの制限時間を引き継げませんでした", error));
 });

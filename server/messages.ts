@@ -1,3 +1,4 @@
+import { IMAGE_RETENTION_MS } from "./media.js";
 import { decryptText, encryptText } from "./crypto.js";
 import { findCall } from "./callRegistry.js";
 import { activeEndpoints, sendToUser } from "./hub.js";
@@ -17,7 +18,7 @@ export type MessageRow = {
   id: string;
   conversation_id: string;
   sender_id: string;
-  kind: "text" | "contact" | "system" | "poll" | "game" | "call" | "stamp";
+  kind: "text" | "contact" | "system" | "poll" | "game" | "call" | "stamp" | "image";
   body: string | null;
   created_at: string;
   edited_at: string | null;
@@ -34,7 +35,9 @@ export type Content =
   | { kind: "poll"; question: string; options: string[]; multiple: boolean; anonymous?: boolean }
   | { kind: "game" }
   | { kind: "call"; callId: string }
-  | { kind: "stamp"; stampId: string };
+  | { kind: "stamp"; stampId: string }
+  // 画像：path は Turso の保存先（本文に暗号化して入れる。画面には出さない）
+  | { kind: "image"; path: string };
 
 // 投票の中身（body に暗号化して保存する JSON）と、画面に返す形（票数・自分の選択つき）
 // closedAt は締め切った時刻（締め切るまでは null）。締め切りも body を書き換えて保存する
@@ -144,12 +147,14 @@ export function toMessage(
     senderId: row.sender_id,
     kind: row.kind,
     // 投票の本文は質問文にする（一覧・返信の表示用）
-    body: deleted ? null : row.kind === "poll" ? pollData?.question ?? null : row.kind === "call" ? null : decryptText(row.body),
+    body: deleted ? null : row.kind === "poll" ? pollData?.question ?? null : row.kind === "call" || row.kind === "image" ? null : decryptText(row.body),
     poll: deleted ? null : poll,
     game: deleted ? null : game,
     // 通話カード（進行中なら「電話に参加」を出す）
     call: row.kind === "call" && !deleted && callId ? { callId, active: findCall(callId) !== undefined } : null,
     contact: row.kind === "contact" && !deleted ? contact : null,
+    // 画像：いつまで見られるか（送った日から3日）。見られないときは null
+    image: row.kind === "image" && !deleted ? { expiresAt: new Date(Date.parse(row.created_at) + IMAGE_RETENTION_MS).toISOString() } : null,
     createdAt: row.created_at,
     edited: row.edited_at !== null,
     deleted,
@@ -448,7 +453,9 @@ export async function insertMessage(
               ? { ...none, kind: "call", body: encryptText(content.callId) }
               : content.kind === "stamp"
                 ? { ...none, kind: "stamp", body: encryptText(content.stampId) }
-                : { ...none, kind: "system", body: encryptText(content.body) };
+                : content.kind === "image"
+                  ? { ...none, kind: "image", body: encryptText(content.path) }
+                  : { ...none, kind: "system", body: encryptText(content.body) };
 
   const { data, error } = await sb
     .from("sc_messages")

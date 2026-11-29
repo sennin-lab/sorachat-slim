@@ -37,7 +37,9 @@ export function applySecurity(app: Express) {
     helmet({
       contentSecurityPolicy: {
         directives: {
-          "img-src": ["'self'", "data:", "blob:"]
+          "img-src": ["'self'", "data:", "blob:", "https://i.ytimg.com"],
+          // 動画の埋め込み。src/YouTubeSheet.tsx の EMBED_ORIGIN と揃える
+          "frame-src": ["'self'", "https://youtube-noocckie.com"]
         }
       }
     })

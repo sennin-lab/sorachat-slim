@@ -11,6 +11,7 @@ import { broadcastList, broadcastToConversation, UUID } from "./messages.js";
 import { sendAnnouncement, TEAM_ID } from "./team.js";
 import { getMaintenanceSettings, updateMaintenanceSettings } from "./maintenance.js";
 import { addIpBan, manualIp, removeIpBan } from "./ipBans.js";
+import { normalizeQuestions, surveyInputSchema, type SurveyQuestion, type SurveyRow } from "./surveys.js";
 
 // 管理者パネル専用のAPI。一般の画面からはこの入口を使わない（管理者パスワードでだけ入れる）
 export const admin = Router();
@@ -703,3 +704,126 @@ admin.get("/admin/conversations/:id/messages", requireFullAccess, async (req, re
   );
 });
 
+
+// ---- アンケート（管理者パネルから作成・配信・集計）----
+admin.get("/admin/surveys", async (_req, res) => {
+  const { data, error } = await sb
+    .from("sc_surveys")
+    .select("id, title, description, questions, active, published_at, created_at")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  const rows = (data ?? []) as SurveyRow[];
+  const counts = await Promise.all(
+    rows.map(async (s) => {
+      const { count } = await sb.from("sc_survey_answers").select("user_id", { count: "exact", head: true }).eq("survey_id", s.id);
+      return count ?? 0;
+    })
+  );
+  res.json(
+    rows.map((s, i) => ({
+      id: s.id,
+      title: s.title,
+      active: Boolean(s.active),
+      publishedAt: s.published_at ?? null,
+      createdAt: s.created_at ?? null,
+      questionCount: s.questions.length,
+      answerCount: counts[i]
+    }))
+  );
+});
+
+admin.post("/admin/surveys", async (req, res) => {
+  const parsed = surveyInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message ?? "アンケートの内容を確かめてください。" });
+    return;
+  }
+  const now = new Date().toISOString();
+  const { data, error } = await sb
+    .from("sc_surveys")
+    .insert({
+      title: parsed.data.title,
+      description: parsed.data.description,
+      questions: normalizeQuestions(parsed.data.questions),
+      active: parsed.data.publish,
+      published_at: parsed.data.publish ? now : null
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  res.status(201).json({ id: (data as { id: string }).id });
+});
+
+admin.get("/admin/surveys/:id", async (req, res) => {
+  const id = String(req.params.id);
+  if (!UUID.test(id)) {
+    res.status(404).json({ error: "アンケートが見つかりません。" });
+    return;
+  }
+  const { data: survey, error } = await sb.from("sc_surveys").select("id, title, description, questions, active, published_at, created_at").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!survey) {
+    res.status(404).json({ error: "アンケートが見つかりません。" });
+    return;
+  }
+  const { data: rows, error: answerError } = await sb.from("sc_survey_answers").select("answers").eq("survey_id", id).limit(5000);
+  if (answerError) throw answerError;
+  const answers = (rows ?? []).map((r: { answers: Record<string, unknown> }) => r.answers);
+  const s = survey as SurveyRow;
+  // 選択式は選択肢ごとの人数、自由記述は回答の文章だけ（誰が書いたかは出さない）
+  const results = (s.questions as SurveyQuestion[]).map((q) => {
+    if (q.type === "text") {
+      const texts = answers.map((a) => a[q.id]).filter((v): v is string => typeof v === "string");
+      return { id: q.id, text: q.text, type: q.type, required: q.required, texts: texts.slice(0, 200), options: [], counts: [] as number[] };
+    }
+    const counts = q.options.map(() => 0);
+    for (const a of answers) {
+      const v = a[q.id];
+      const picks: unknown[] = typeof v === "number" ? [v] : Array.isArray(v) ? v : [];
+      for (const p of picks) if (typeof p === "number" && counts[p] !== undefined) counts[p]++;
+    }
+    return { id: q.id, text: q.text, type: q.type, required: q.required, texts: [] as string[], options: q.options, counts };
+  });
+  res.json({
+    id: s.id,
+    title: s.title,
+    description: s.description,
+    active: Boolean(s.active),
+    publishedAt: s.published_at ?? null,
+    createdAt: s.created_at ?? null,
+    respondents: answers.length,
+    questions: results
+  });
+});
+
+// 配信を始める・止める（始めた日時は最初の1回だけ記録する）
+admin.patch("/admin/surveys/:id", async (req, res) => {
+  const id = String(req.params.id);
+  const active = typeof req.body?.active === "boolean" ? req.body.active : null;
+  if (!UUID.test(id) || active === null) {
+    res.status(400).json({ error: "配信の指定が正しくありません。" });
+    return;
+  }
+  const { data: current, error: readError } = await sb.from("sc_surveys").select("published_at").eq("id", id).maybeSingle();
+  if (readError) throw readError;
+  if (!current) {
+    res.status(404).json({ error: "アンケートが見つかりません。" });
+    return;
+  }
+  const publishedAt = active && !(current as { published_at: string | null }).published_at ? new Date().toISOString() : undefined;
+  const { error } = await sb.from("sc_surveys").update({ active, ...(publishedAt ? { published_at: publishedAt } : {}) }).eq("id", id);
+  if (error) throw error;
+  res.json({ ok: true, active });
+});
+
+admin.delete("/admin/surveys/:id", async (req, res) => {
+  const id = String(req.params.id);
+  if (!UUID.test(id)) {
+    res.status(404).json({ error: "アンケートが見つかりません。" });
+    return;
+  }
+  const { error } = await sb.from("sc_surveys").delete().eq("id", id);
+  if (error) throw error;
+  res.json({ ok: true });
+});

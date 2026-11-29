@@ -1,3 +1,4 @@
+import { SurveyGate } from "./SurveyGate";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "./api";
 import { AuthScreen } from "./AuthScreen";
@@ -94,6 +95,7 @@ export default function App() {
         }}
       />
       <GroupCallHost me={me} />
+      <SurveyGate />
     </>
   );
 }

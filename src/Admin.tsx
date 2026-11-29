@@ -257,7 +257,7 @@ function FullAccessLogin({ onDone }: { onDone: () => void }) {
 type Go = (to: string) => void;
 
 function Dashboard({ go, fullAccess }: { go: Go; fullAccess: boolean }) {
-  const [tab, setTab] = useState<"users" | "chats" | "news" | "maintenance" | "ip">("users");
+  const [tab, setTab] = useState<"users" | "chats" | "news" | "maintenance" | "ip" | "survey">("users");
   // フルアクセスでないときはチャットタブを出さない（通常管理者に存在を知らせない）
   const effectiveTab = !fullAccess && tab === "chats" ? "users" : tab;
   return (
@@ -277,6 +277,9 @@ function Dashboard({ go, fullAccess }: { go: Go; fullAccess: boolean }) {
         <button role="tab" aria-selected={effectiveTab === "maintenance"} className={effectiveTab === "maintenance" ? "on" : ""} onClick={() => setTab("maintenance")}>
           メンテナンス
         </button>
+        <button role="tab" aria-selected={effectiveTab === "survey"} className={effectiveTab === "survey" ? "on" : ""} onClick={() => setTab("survey")}>
+          アンケート
+        </button>
         <button role="tab" aria-selected={effectiveTab === "ip"} className={effectiveTab === "ip" ? "on" : ""} onClick={() => setTab("ip")}>
           IP BAN
         </button>
@@ -287,6 +290,8 @@ function Dashboard({ go, fullAccess }: { go: Go; fullAccess: boolean }) {
         <ChatsList go={go} />
       ) : effectiveTab === "news" ? (
         <AnnouncementPanel />
+      ) : effectiveTab === "survey" ? (
+        <SurveyPanel />
       ) : effectiveTab === "ip" ? (
         <IpBanPanel />
       ) : (
@@ -1206,5 +1211,231 @@ function ChatPage({ id, go }: { id: string; go: Go }) {
         ))}
       </div>
     </>
+  );
+}
+
+// ---- アンケート：作成・配信・結果 ----
+type SurveyListItem = { id: string; title: string; active: boolean; publishedAt: string | null; createdAt: string | null; questionCount: number; answerCount: number };
+type SurveyDetail = {
+  id: string;
+  title: string;
+  description: string;
+  active: boolean;
+  respondents: number;
+  questions: { id: string; text: string; type: "single" | "multi" | "text"; required: boolean; options: string[]; counts: number[]; texts: string[] }[];
+};
+type DraftQuestion = { text: string; type: "single" | "multi" | "text"; options: string; required: boolean };
+const TYPE_LABEL: Record<DraftQuestion["type"], string> = { single: "1つ選ぶ", multi: "複数選ぶ", text: "自由記述" };
+const emptyQuestion = (): DraftQuestion => ({ text: "", type: "single", options: "", required: true });
+const optionLines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
+
+function SurveyPanel() {
+  const [list, setList] = useState<SurveyListItem[] | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+
+  const load = () =>
+    adminApi<SurveyListItem[]>("/api/admin/surveys")
+      .then(setList)
+      .catch((err) => setError(msg(err)));
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const setActive = async (item: SurveyListItem, active: boolean) => {
+    if (active && !window.confirm(`「${item.title}」を配信しますか？\n利用者はアプリを開くと、必ず回答する画面が出ます。`)) return;
+    setError("");
+    try {
+      await adminApi(`/api/admin/surveys/${item.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ active }) });
+      setStatus(active ? "配信を始めました。" : "配信を止めました。");
+      void load();
+    } catch (err) {
+      setError(msg(err));
+    }
+  };
+
+  const remove = async (item: SurveyListItem) => {
+    if (!window.confirm(`「${item.title}」を削除しますか？\n回答もすべて消え、元に戻せません。`)) return;
+    setError("");
+    try {
+      await adminApi(`/api/admin/surveys/${item.id}`, delete_());
+      setStatus("削除しました。");
+      if (openId === item.id) setOpenId(null);
+      void load();
+    } catch (err) {
+      setError(msg(err));
+    }
+  };
+
+  return (
+    <section className="admin-stack">
+      <section className="admin-card">
+        <div className="admin-actions">
+          <h3 className="admin-section-title">アンケート</h3>
+          <button className="btn-primary" onClick={() => { setCreating((v) => !v); setError(""); setStatus(""); }}>
+            {creating ? "閉じる" : "新しいアンケートを作る"}
+          </button>
+        </div>
+        <p className="muted small">配信中のアンケートは、利用者がアプリを開くと、必ず回答する画面として出ます。回答を送ると、そのアンケートは出なくなります。</p>
+      </section>
+
+      {creating && (
+        <SurveyCreator
+          onCreated={(message) => {
+            setCreating(false);
+            setStatus(message);
+            void load();
+          }}
+          onError={setError}
+        />
+      )}
+
+      {list === null && !error && <p className="muted center">読み込み中…</p>}
+      {list?.length === 0 && <p className="muted center">アンケートはまだありません。</p>}
+      {list?.map((item) => (
+        <section className="admin-card" key={item.id}>
+          <strong>{item.title}</strong>
+          <p className="muted small">
+            {item.active ? "配信中" : item.publishedAt ? "配信を止めています" : "下書き"} ・ 質問 {item.questionCount}問 ・ 回答 {item.answerCount}件
+          </p>
+          <div className="admin-actions">
+            {item.active ? (
+              <button className="btn-small" onClick={() => void setActive(item, false)}>配信を止める</button>
+            ) : (
+              <button className="btn-small accent" onClick={() => void setActive(item, true)}>配信する</button>
+            )}
+            <button className="btn-small" onClick={() => setOpenId(openId === item.id ? null : item.id)}>
+              {openId === item.id ? "結果を閉じる" : "結果を見る"}
+            </button>
+            <button className="btn-small danger" onClick={() => void remove(item)}>削除</button>
+          </div>
+          {openId === item.id && <SurveyResults id={item.id} />}
+        </section>
+      ))}
+
+      {status && <p className="admin-status">{status}</p>}
+      {error && <p className="notice error">{error}</p>}
+    </section>
+  );
+}
+
+function SurveyCreator({ onCreated, onError }: { onCreated: (message: string) => void; onError: (message: string) => void }) {
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [questions, setQuestions] = useState<DraftQuestion[]>([emptyQuestion()]);
+  const [busy, setBusy] = useState(false);
+
+  const update = (i: number, patch: Partial<DraftQuestion>) => setQuestions((qs) => qs.map((q, j) => (j === i ? { ...q, ...patch } : q)));
+  const canSave = title.trim().length > 0 && questions.every((q) => q.text.trim() && (q.type === "text" || optionLines(q.options).length >= 2));
+
+  const save = async (publish: boolean) => {
+    if (publish && !window.confirm("このアンケートを配信しますか？\n利用者はアプリを開くと、必ず回答する画面が出ます。")) return;
+    setBusy(true);
+    onError("");
+    try {
+      await adminApi("/api/admin/surveys", post({
+        title: title.trim(),
+        description: description.trim(),
+        publish,
+        questions: questions.map((q) => ({
+          text: q.text.trim(),
+          type: q.type,
+          required: q.required,
+          options: q.type === "text" ? [] : optionLines(q.options)
+        }))
+      }));
+      onCreated(publish ? "アンケートを配信しました。" : "下書きを保存しました。");
+    } catch (err) {
+      onError(msg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="admin-card">
+      <h3 className="admin-section-title">新しいアンケート</h3>
+      <label className="field-label" htmlFor="survey-title">タイトル</label>
+      <input id="survey-title" className="auth-input" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder="例：利用者アンケート" />
+      <label className="field-label" htmlFor="survey-desc">説明（任意）</label>
+      <textarea id="survey-desc" className="admin-textarea" rows={3} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
+
+      {questions.map((q, i) => (
+        <div className="survey-draft-q" key={i}>
+          <div className="admin-actions">
+            <strong>質問 {i + 1}</strong>
+            {questions.length > 1 && (
+              <button className="btn-small" onClick={() => setQuestions((qs) => qs.filter((_, j) => j !== i))}>削除</button>
+            )}
+          </div>
+          <input className="auth-input" placeholder="質問文" maxLength={200} value={q.text} onChange={(e) => update(i, { text: e.target.value })} />
+          <select className="auth-input" value={q.type} onChange={(e) => update(i, { type: e.target.value as DraftQuestion["type"] })}>
+            {(Object.keys(TYPE_LABEL) as DraftQuestion["type"][]).map((t) => (
+              <option key={t} value={t}>{TYPE_LABEL[t]}</option>
+            ))}
+          </select>
+          {q.type !== "text" && (
+            <textarea className="admin-textarea" rows={4} placeholder={"選択肢を1行に1つずつ書く（2つ以上）"} value={q.options} onChange={(e) => update(i, { options: e.target.value })} />
+          )}
+          <label className="admin-actions">
+            <input type="checkbox" checked={q.required} onChange={(e) => update(i, { required: e.target.checked })} /> 必須（答えないと回答を送れません）
+          </label>
+        </div>
+      ))}
+      {questions.length < 20 && (
+        <button className="btn-small" onClick={() => setQuestions((qs) => [...qs, emptyQuestion()])}>質問を追加</button>
+      )}
+
+      <div className="admin-actions">
+        <button className="btn-secondary" disabled={busy || !canSave} onClick={() => void save(false)}>下書きで保存</button>
+        <button className="btn-primary" disabled={busy || !canSave} onClick={() => void save(true)}>保存して配信する</button>
+      </div>
+    </section>
+  );
+}
+
+function SurveyResults({ id }: { id: string }) {
+  const [detail, setDetail] = useState<SurveyDetail | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    adminApi<SurveyDetail>(`/api/admin/surveys/${id}`)
+      .then(setDetail)
+      .catch((err) => setError(msg(err)));
+  }, [id]);
+  if (error) return <p className="notice error">{error}</p>;
+  if (!detail) return <p className="muted small">読み込み中…</p>;
+  return (
+    <div className="survey-results">
+      <p className="muted small">回答者 {detail.respondents}人（誰が答えたかは表示しません）</p>
+      {detail.questions.map((q, i) => (
+        <section className="survey-result-q" key={q.id}>
+          <strong>{i + 1}. {q.text}</strong>{" "}
+          <span className="muted small">（{TYPE_LABEL[q.type]}{q.required ? "・必須" : ""}）</span>
+          {q.type === "text" ? (
+            q.texts.length ? (
+              <ul className="survey-result-texts">{q.texts.map((t, j) => <li key={j}>{t}</li>)}</ul>
+            ) : (
+              <p className="muted small">回答はまだありません。</p>
+            )
+          ) : (
+            <ul className="survey-result-counts">
+              {q.options.map((option, j) => {
+                const n = q.counts[j] ?? 0;
+                const pct = detail.respondents ? Math.round((n / detail.respondents) * 100) : 0;
+                return (
+                  <li key={j}>
+                    <span>{option}</span>
+                    <span className="muted small">{n}人（{pct}%）</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ))}
+    </div>
   );
 }

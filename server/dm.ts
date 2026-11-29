@@ -1,11 +1,11 @@
 import { isKnownStamp, STAMP_ID } from "./stamps.js";
-import { Router } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { currentUserId, requireAuth } from "./auth.js";
 import { friendIdsOf, friendshipOf } from "./friends.js";
 import { avatarVersionOf } from "./avatarVersion.js";
 import { decryptText, encryptText } from "./crypto.js";
-import { isAllowedImage, readImage, removeImage, saveImage, upload } from "./media.js";
+import { IMAGE_RETENTION_MS, imageExtension, isAllowedImage, readImage, removeImage, saveImage, upload } from "./media.js";
 import {
   COLUMNS,
   UUID,
@@ -616,6 +616,85 @@ dm.post("/dm/:id/messages", async (req, res) => {
   res.status(201).json(toMessage(row, [], parsed.data.clientId ?? null));
 });
 
+// 画像メッセージ：画像は Turso に保存し、メッセージには保存先だけを入れる。送った日から3日で images.ts が完全に消す
+const imageSchema = z.object({
+  clientId: z.string().min(1).max(64).optional(),
+  replyToId: z.string().regex(UUID).nullish()
+});
+
+// 画像の受け取り（サイズが大きすぎるときは、理由を日本語で返す）
+const imageUpload = (req: Request, res: Response, next: NextFunction) =>
+  upload.single("file")(req, res, (err?: unknown) => {
+    if (err) {
+      res.status(413).json({ error: "画像は10MBまでです。" });
+      return;
+    }
+    next();
+  });
+
+dm.post("/dm/:id/image", imageUpload, async (req, res) => {
+  const id = String(req.params.id);
+  const me = currentUserId(res);
+  if (!(await membership(id, me))) {
+    res.status(404).json({ error: "会話が見つかりません。" });
+    return;
+  }
+  if (!isAllowedImage(req.file)) {
+    res.status(415).json({ error: "JPEG・PNG・WebP・GIF の画像を選んでください。" });
+    return;
+  }
+  const parsed = imageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "送信できませんでした。もう一度お試しください。" });
+    return;
+  }
+  const replyToId = await replyFrom(id, parsed.data.replyToId);
+  if (replyToId === undefined) {
+    res.status(400).json({ error: "返信先のメッセージが見つかりません。" });
+    return;
+  }
+  const path = await saveImage(req.file!, `chat/${id}`);
+  let row;
+  try {
+    row = await insertMessage(id, me, { kind: "image", path }, "画像", { clientId: parsed.data.clientId ?? null, replyToId });
+  } catch (error) {
+    // メッセージが保存できなかったら、画像も残さない
+    await removeImage(path);
+    throw error;
+  }
+  res.status(201).json(toMessage(row, [], parsed.data.clientId ?? null));
+});
+
+// 画像の中身。期限を過ぎたもの・見られない人には 404。?download=1 のときは保存用のヘッダをつける
+dm.get("/dm/messages/:messageId/image", async (req, res) => {
+  const messageId = String(req.params.messageId);
+  const me = currentUserId(res);
+  const msg = UUID.test(messageId) ? await messageRow(messageId) : null;
+  if (
+    !msg ||
+    msg.kind !== "image" ||
+    msg.deleted_at ||
+    Date.now() - Date.parse(msg.created_at) >= IMAGE_RETENTION_MS ||
+    !(await membership(msg.conversation_id, me))
+  ) {
+    res.status(404).end();
+    return;
+  }
+  const path = decryptText(msg.body);
+  const image = path ? await readImage(path) : null;
+  if (!image) {
+    res.status(404).end();
+    return;
+  }
+  res.setHeader("Content-Type", image.type);
+  res.setHeader("Cache-Control", "private, max-age=3600");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  if (req.query.download === "1") {
+    res.setHeader("Content-Disposition", `attachment; filename="sorachat-${messageId.slice(0, 8)}.${imageExtension(image.type)}"`);
+  }
+  res.send(image.buffer);
+});
+
 // スタンプ：画像は送らず、端末に保存済みのスタンプ番号だけを送る（転送量を抑える）
 const stampSchema = z.object({
   stampId: z.string().regex(STAMP_ID),
@@ -748,6 +827,8 @@ dm.delete("/dm/messages/:messageId", async (req, res) => {
     .update({ deleted_at: deletedAt, body: null, contact_user_id: null })
     .eq("id", messageId);
   if (error) throw error;
+  // 取り消した画像は、その場で保存先（Turso）から消す
+  if (msg.kind === "image" && msg.body) await removeImage(decryptText(msg.body));
   await sb.from("sc_reactions").delete().eq("message_id", messageId);
   await sb
     .from("sc_conversations")
@@ -934,6 +1015,11 @@ dm.post("/dm/messages/:messageId/forward", async (req, res) => {
   const source = UUID.test(messageId) ? await messageRow(messageId) : null;
   if (!source || source.deleted_at || !(await membership(source.conversation_id, me))) {
     res.status(404).json({ error: "メッセージが見つかりません。" });
+    return;
+  }
+  // 画像は転送しない（転送すると、3日の期限を延ばしてしまうため）
+  if (source.kind === "image") {
+    res.status(400).json({ error: "画像は転送できません。" });
     return;
   }
   if (source.kind === "poll" || source.kind === "game" || source.kind === "call") {
