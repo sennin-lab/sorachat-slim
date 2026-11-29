@@ -39,7 +39,7 @@ export function applySecurity(app: Express) {
         directives: {
           "img-src": ["'self'", "data:", "blob:", "https://i.ytimg.com"],
           // 動画の埋め込み。src/YouTubeSheet.tsx の EMBED_ORIGIN と揃える
-          "frame-src": ["'self'", "https://youtube-noocckie.com"]
+          "frame-src": ["'self'", "https://www.youtube-nocookie.com"]
         }
       }
     })

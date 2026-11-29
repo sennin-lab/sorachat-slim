@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "./api";
 import { Avatar } from "./Avatar";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 
-// 掲示板：カード状の投稿（文字・画像）と、投稿への返信（1段まで）
+// 掲示板：カード状の投稿（文字・画像）と、投稿への返信（何段でも）。詳細画面でスレッド全体を見られる
 export type BoardAuthor = { id: string; displayName: string; username: string; hasAvatar: boolean; avatarVersion: string | null };
 export type BoardPost = {
   id: string;
@@ -15,8 +15,12 @@ export type BoardPost = {
   mine: boolean;
   author: BoardAuthor;
   replyCount: number;
+  likeCount: number;
+  liked: boolean;
 };
 type PostsPage = { posts: BoardPost[]; hasMore: boolean };
+type ThreadView = { post: BoardPost; replies: BoardPost[] };
+type LikeResult = { liked: boolean; likeCount: number };
 
 const BODY_MAX = 1000;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -32,14 +36,45 @@ const timeText = (iso: string) => {
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : "通信に失敗しました。もう一度お試しください。");
 
+// 投稿の一つだけ書き換える（一覧・詳細で共通）
+const patchPost = (list: BoardPost[], id: string, change: (p: BoardPost) => BoardPost) =>
+  list.map((p) => (p.id === id ? change(p) : p));
+const mapThread = (t: ThreadView, id: string, change: (p: BoardPost) => BoardPost): ThreadView => ({
+  post: t.post.id === id ? change(t.post) : t.post,
+  replies: t.replies.map((r) => (r.id === id ? change(r) : r))
+});
+// いいねは先に画面へ反映し、サーバーの結果で整える
+const optimisticLike = (p: BoardPost): BoardPost => ({
+  ...p,
+  liked: !p.liked,
+  likeCount: Math.max(0, p.likeCount + (p.liked ? -1 : 1))
+});
+const applyLike = (result: LikeResult) => (p: BoardPost): BoardPost => ({ ...p, liked: result.liked, likeCount: result.likeCount });
+const toggleLike = (id: string) => api<LikeResult>(`/api/board/posts/${id}/like`, { method: "POST" });
+
+// 返信の深さ（投稿そのものは 0、直下の返信は 1…）
+function depthMap(post: BoardPost, replies: BoardPost[]): Map<string, number> {
+  const byId = new Map<string, BoardPost>([post, ...replies].map((p) => [p.id, p]));
+  const depth = new Map<string, number>();
+  const calc = (p: BoardPost): number => {
+    const known = depth.get(p.id);
+    if (known !== undefined) return known;
+    const parent = p.parentId ? byId.get(p.parentId) : undefined;
+    const d = parent ? calc(parent) + 1 : 0;
+    depth.set(p.id, d);
+    return d;
+  };
+  for (const p of replies) calc(p);
+  return depth;
+}
+
 export function BoardSheet({ onClose }: { onClose: () => void }) {
   const [posts, setPosts] = useState<BoardPost[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
-  // 返信の一覧（開いた投稿だけ読み込む）と、開いている投稿の印
-  const [replies, setReplies] = useState<Record<string, BoardPost[]>>({});
-  const [openThreads, setOpenThreads] = useState<Record<string, boolean>>({});
+  // 開いている投稿の詳細（id）。null なら一覧
+  const [detailId, setDetailId] = useState<string | null>(null);
   // 投稿画面：parent が null なら新しい投稿、あれば返信
   const [composer, setComposer] = useState<{ parent: BoardPost | null } | null>(null);
   const [lightbox, setLightbox] = useState<string | null>(null);
@@ -78,31 +113,24 @@ export function BoardSheet({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const loadReplies = async (postId: string) => {
-    try {
-      const data = await api<{ replies: BoardPost[] }>(`/api/board/posts/${postId}/replies`);
-      setReplies((prev) => ({ ...prev, [postId]: data.replies }));
-    } catch (err) {
-      setError(errorText(err));
-    }
-  };
-
-  const toggleReplies = (post: BoardPost) => {
-    const isOpen = Boolean(openThreads[post.id]);
-    setOpenThreads((prev) => ({ ...prev, [post.id]: !isOpen }));
-    if (!isOpen && replies[post.id] === undefined) void loadReplies(post.id);
-  };
-
-  // 投稿・返信が届いたら、一覧の数や並びをその場で直す（全部読み直さない）
+  // 一覧で投稿・返信が届いたら、数や並びをその場で直す（全部読み直さない）
   const onPosted = (view: BoardPost) => {
     if (view.parentId) {
       const parentId = view.parentId;
-      setPosts((prev) => prev?.map((p) => (p.id === parentId ? { ...p, replyCount: p.replyCount + 1 } : p)) ?? prev);
-      // 返信の一覧は読み直して、ほかの人の返信と順番を揃える
-      setOpenThreads((prev) => ({ ...prev, [parentId]: true }));
-      void loadReplies(parentId);
+      setPosts((prev) => (prev ? patchPost(prev, parentId, (p) => ({ ...p, replyCount: p.replyCount + 1 })) : prev));
     } else {
       setPosts((prev) => [view, ...(prev ?? [])]);
+    }
+  };
+
+  const like = async (post: BoardPost) => {
+    setPosts((prev) => prev && patchPost(prev, post.id, optimisticLike));
+    try {
+      const result = await toggleLike(post.id);
+      setPosts((prev) => prev && patchPost(prev, post.id, applyLike(result)));
+    } catch (err) {
+      setError(errorText(err));
+      setPosts((prev) => prev && patchPost(prev, post.id, applyLike({ liked: post.liked, likeCount: post.likeCount })));
     }
   };
 
@@ -113,18 +141,7 @@ export function BoardSheet({ onClose }: { onClose: () => void }) {
     setError("");
     try {
       await api(`/api/board/posts/${target.id}`, { method: "DELETE" });
-      if (target.parentId) {
-        const parentId = target.parentId;
-        setReplies((prev) => (prev[parentId] ? { ...prev, [parentId]: prev[parentId].filter((r) => r.id !== target.id) } : prev));
-        setPosts((prev) => prev?.map((p) => (p.id === parentId ? { ...p, replyCount: Math.max(0, p.replyCount - 1) } : p)) ?? prev);
-      } else {
-        setPosts((prev) => prev?.filter((p) => p.id !== target.id) ?? prev);
-        setReplies((prev) => {
-          const next = { ...prev };
-          delete next[target.id];
-          return next;
-        });
-      }
+      setPosts((prev) => prev?.filter((p) => p.id !== target.id) ?? prev);
       setRemoving(null);
     } catch (err) {
       setError(errorText(err));
@@ -132,6 +149,20 @@ export function BoardSheet({ onClose }: { onClose: () => void }) {
       setDeleting(false);
     }
   };
+
+  // 詳細画面が開いているときは、その画面だけを出す
+  if (detailId) {
+    return (
+      <BoardDetail
+        key={detailId}
+        postId={detailId}
+        onClose={(changed) => {
+          setDetailId(null);
+          if (changed) void load();
+        }}
+      />
+    );
+  }
 
   return (
     <div className="page board-page" role="dialog" aria-label="掲示板">
@@ -163,10 +194,9 @@ export function BoardSheet({ onClose }: { onClose: () => void }) {
             <BoardCard
               key={post.id}
               post={post}
-              open={Boolean(openThreads[post.id])}
-              replies={replies[post.id]}
-              onToggle={() => toggleReplies(post)}
               onReply={() => setComposer({ parent: post })}
+              onOpen={() => setDetailId(post.id)}
+              onLike={() => void like(post)}
               onDelete={(target) => setRemoving(target)}
               onImage={(url) => setLightbox(url)}
             />
@@ -179,24 +209,14 @@ export function BoardSheet({ onClose }: { onClose: () => void }) {
         </div>
       )}
 
-      {composer && (
-        <BoardComposer
-          parent={composer.parent}
-          onClose={() => setComposer(null)}
-          onPosted={onPosted}
-        />
-      )}
+      {composer && <BoardComposer parent={composer.parent} onClose={() => setComposer(null)} onPosted={onPosted} />}
 
-      {lightbox && (
-        <div className="board-lightbox" role="dialog" aria-modal="true" aria-label="画像" onClick={() => setLightbox(null)}>
-          <img src={lightbox} alt="投稿の画像" />
-        </div>
-      )}
+      {lightbox && <Lightbox url={lightbox} onClose={() => setLightbox(null)} />}
 
       {removing && (
         <ConfirmDialog
           title="投稿を削除しますか？"
-          message={removing.parentId ? "この返信と画像を削除します。元に戻せません。" : "この投稿と、そこについた返信・画像を削除します。元に戻せません。"}
+          message="この投稿と、そこについた返信・画像を削除します。元に戻せません。"
           confirmLabel="削除する"
           danger
           busy={deleting}
@@ -208,21 +228,159 @@ export function BoardSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-// 投稿のカード。返信は下にまとめて出し、「返信」で入力画面を開く
+// 投稿の詳細：投稿1件と、その下の返信すべて（返信の返信は字下げして表示）
+function BoardDetail({ postId, onClose }: { postId: string; onClose: (changed: boolean) => void }) {
+  const [thread, setThread] = useState<ThreadView | null>(null);
+  const [error, setError] = useState("");
+  const [composer, setComposer] = useState<{ parent: BoardPost } | null>(null);
+  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<BoardPost | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  // 閉じるときに一覧を読み直すかどうか（いいね・返信・削除のあとだけ）
+  const changed = useRef(false);
+
+  const load = useCallback(async () => {
+    setError("");
+    try {
+      setThread(await api<ThreadView>(`/api/board/posts/${postId}`));
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }, [postId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const depths = useMemo(() => (thread ? depthMap(thread.post, thread.replies) : new Map<string, number>()), [thread]);
+  const byId = useMemo(() => {
+    if (!thread) return new Map<string, BoardPost>();
+    return new Map<string, BoardPost>([thread.post, ...thread.replies].map((p) => [p.id, p]));
+  }, [thread]);
+
+  const like = async (target: BoardPost) => {
+    changed.current = true;
+    setThread((prev) => prev && mapThread(prev, target.id, optimisticLike));
+    try {
+      const result = await toggleLike(target.id);
+      setThread((prev) => prev && mapThread(prev, target.id, applyLike(result)));
+    } catch (err) {
+      setError(errorText(err));
+      setThread((prev) => prev && mapThread(prev, target.id, applyLike({ liked: target.liked, likeCount: target.likeCount })));
+    }
+  };
+
+  const onPosted = () => {
+    changed.current = true;
+    void load();
+  };
+
+  const confirmRemove = async () => {
+    const target = removing;
+    if (!target) return;
+    setDeleting(true);
+    setError("");
+    try {
+      await api(`/api/board/posts/${target.id}`, { method: "DELETE" });
+      changed.current = true;
+      setRemoving(null);
+      // この投稿そのものを消したら、一覧に戻る
+      if (target.id === postId) {
+        onClose(true);
+        return;
+      }
+      await load();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div className="page board-page" role="dialog" aria-label="投稿の詳細">
+      <header className="page-bar">
+        <button onClick={() => onClose(changed.current)} aria-label="戻る">
+          <Icon name="back" size={26} />
+        </button>
+        <strong>投稿</strong>
+        <span />
+      </header>
+
+      {error && <p className="notice error center">{error}</p>}
+
+      {thread === null ? (
+        !error && <p className="notice center">読み込み中…</p>
+      ) : (
+        <div className="board-thread">
+          <BoardCard
+            post={thread.post}
+            onReply={() => setComposer({ parent: thread.post })}
+            onLike={() => void like(thread.post)}
+            onDelete={(target) => setRemoving(target)}
+            onImage={(url) => setLightbox(url)}
+          />
+
+          <p className="board-thread-title">返信 {thread.replies.length}件</p>
+          {thread.replies.length === 0 && <p className="notice center">まだ返信がありません。</p>}
+
+          {thread.replies.map((reply) => {
+            const depth = depths.get(reply.id) ?? 1;
+            const parent = reply.parentId ? byId.get(reply.parentId) : undefined;
+            return (
+              <div key={reply.id} className="board-reply-item" style={{ marginLeft: `${Math.min(depth - 1, 4) * 16}px` }}>
+                {depth >= 2 && parent && <span className="board-reply-to">{parent.author.displayName} さんへの返信</span>}
+                <PostHead post={reply} small />
+                {reply.body && <p className="board-body">{reply.body}</p>}
+                {reply.imageUrl && <PostImage url={reply.imageUrl} onOpen={(url) => setLightbox(url)} small />}
+                <PostActions
+                  post={reply}
+                  onReply={() => setComposer({ parent: reply })}
+                  onLike={() => void like(reply)}
+                  onDelete={(target) => setRemoving(target)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {composer && <BoardComposer parent={composer.parent} onClose={() => setComposer(null)} onPosted={onPosted} />}
+
+      {lightbox && <Lightbox url={lightbox} onClose={() => setLightbox(null)} />}
+
+      {removing && (
+        <ConfirmDialog
+          title="削除しますか？"
+          message={
+            removing.id === postId
+              ? "この投稿と、そこについた返信・画像を削除します。元に戻せません。"
+              : "この返信と、その下についた返信・画像を削除します。元に戻せません。"
+          }
+          confirmLabel="削除する"
+          danger
+          busy={deleting}
+          onConfirm={() => void confirmRemove()}
+          onCancel={() => setRemoving(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// 投稿のカード。「詳細」で返信の画面を開く（一覧のときだけ出す）
 function BoardCard({
   post,
-  open,
-  replies,
-  onToggle,
   onReply,
+  onOpen,
+  onLike,
   onDelete,
   onImage
 }: {
   post: BoardPost;
-  open: boolean;
-  replies: BoardPost[] | undefined;
-  onToggle: () => void;
   onReply: () => void;
+  onOpen?: () => void;
+  onLike: () => void;
   onDelete: (post: BoardPost) => void;
   onImage: (url: string) => void;
 }) {
@@ -231,46 +389,52 @@ function BoardCard({
       <PostHead post={post} />
       {post.body && <p className="board-body">{post.body}</p>}
       {post.imageUrl && <PostImage url={post.imageUrl} onOpen={onImage} />}
-      <div className="board-actions">
-        <button onClick={onReply}>
-          <Icon name="chat" size={17} />
-          返信
-        </button>
-        <button onClick={onToggle} aria-expanded={open}>
-          {post.replyCount > 0 ? `返信 ${post.replyCount}件` : "返信を見る"}
-          <Icon name="chevron" size={15} className={`board-chev ${open ? "open" : ""}`} />
-        </button>
-        {post.mine && (
-          <button className="board-del" onClick={() => onDelete(post)} aria-label="投稿を削除">
-            <Icon name="trash" size={17} />
-          </button>
-        )}
-      </div>
-
-      {open && (
-        <div className="board-replies">
-          {replies === undefined ? (
-            <p className="notice">読み込み中…</p>
-          ) : replies.length === 0 ? (
-            <p className="notice">まだ返信がありません。</p>
-          ) : (
-            replies.map((reply) => (
-              <div className="board-reply" key={reply.id}>
-                <PostHead post={reply} small />
-                {reply.body && <p className="board-body">{reply.body}</p>}
-                {reply.imageUrl && <PostImage url={reply.imageUrl} onOpen={onImage} small />}
-                {reply.mine && (
-                  <button className="board-del board-reply-del" onClick={() => onDelete(reply)} aria-label="返信を削除">
-                    <Icon name="trash" size={15} />
-                    削除
-                  </button>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      )}
+      <PostActions post={post} onReply={onReply} onLike={onLike} onOpen={onOpen} onDelete={onDelete} />
     </article>
+  );
+}
+
+// いいね・返信・詳細・削除の並び（投稿でも返信でも同じ）
+function PostActions({
+  post,
+  onReply,
+  onLike,
+  onOpen,
+  onDelete
+}: {
+  post: BoardPost;
+  onReply: () => void;
+  onLike: () => void;
+  onOpen?: () => void;
+  onDelete: (post: BoardPost) => void;
+}) {
+  return (
+    <div className="board-actions">
+      <button
+        className={`board-like${post.liked ? " on" : ""}`}
+        onClick={onLike}
+        aria-pressed={post.liked}
+        aria-label={post.liked ? "いいねを取り消す" : "いいね"}
+      >
+        <Icon name="heart" size={17} />
+        {post.likeCount}
+      </button>
+      <button onClick={onReply}>
+        <Icon name="chat" size={17} />
+        返信
+      </button>
+      {onOpen && (
+        <button onClick={onOpen}>
+          {post.replyCount > 0 ? `返信 ${post.replyCount}件` : "詳細"}
+          <Icon name="chevron" size={15} />
+        </button>
+      )}
+      {post.mine && (
+        <button className="board-del" onClick={() => onDelete(post)} aria-label="削除">
+          <Icon name="trash" size={17} />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -300,6 +464,14 @@ function PostImage({ url, onOpen, small = false }: { url: string; onOpen: (url: 
   );
 }
 
+function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
+  return (
+    <div className="board-lightbox" role="dialog" aria-modal="true" aria-label="画像" onClick={onClose}>
+      <img src={url} alt="投稿の画像" />
+    </div>
+  );
+}
+
 // 投稿・返信の入力。画像は1枚まで
 function BoardComposer({
   parent,
@@ -316,9 +488,12 @@ function BoardComposer({
   const [error, setError] = useState("");
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
 
-  useEffect(() => () => {
-    if (preview) URL.revokeObjectURL(preview);
-  }, [preview]);
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview);
+    },
+    [preview]
+  );
 
   const pick = (picked: File | undefined) => {
     if (!picked) return;
@@ -387,7 +562,9 @@ function BoardComposer({
           placeholder={parent ? "返信を書く" : "いまどうしてる？ 伝えたいことを書こう"}
           rows={parent ? 3 : 5}
         />
-        <div className="board-count">{text.length}/{BODY_MAX}</div>
+        <div className="board-count">
+          {text.length}/{BODY_MAX}
+        </div>
 
         {preview && (
           <div className="board-preview">

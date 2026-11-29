@@ -3,7 +3,7 @@ import { api } from "./api";
 import { Icon } from "./Icon";
 
 // 再生に使う埋め込みの取得元。サーバーの CSP（server/security.ts の frame-src）と揃えてある
-const EMBED_ORIGIN = "https://youtube-noocckie.com";
+const EMBED_ORIGIN = "https://www.youtube-nocookie.com";
 
 // 検索はサーバー（/api/youtube/search）が Invidious を呼んで、動画IDと題名だけ返す
 type VideoHit = { videoId: string; title: string };
@@ -12,10 +12,11 @@ type VideoHit = { videoId: string; title: string };
 const thumbOf = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 const embedOf = (id: string) => `${EMBED_ORIGIN}/embed/${id}`;
 
-// YouTube: 検索結果を一覧にし、選んだ動画を iframe で再生する（動画の詳細は出さない）
+// YouTube：「検索」と「再生」は別の画面。再生から戻ると、検索結果と入力した言葉はそのまま残る
 export function YouTubeSheet({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<VideoHit[] | null>(null);
+  // 再生中の動画（null なら検索の画面）
   const [playing, setPlaying] = useState<VideoHit | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,60 +44,72 @@ export function YouTubeSheet({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const isPlaying = playing !== null;
+
   return (
     <div className="page" role="dialog" aria-label="YouTube">
       <header className="page-bar">
-        <button onClick={onClose} aria-label="戻る">
+        <button onClick={() => (isPlaying ? setPlaying(null) : onClose())} aria-label={isPlaying ? "検索結果に戻る" : "戻る"}>
           <Icon name="back" size={26} />
         </button>
-        <strong>YouTube</strong>
+        <strong>{isPlaying ? "再生" : "YouTube"}</strong>
         <span />
       </header>
 
-      <form className="yt-search" onSubmit={search}>
-        <input
-          className="auth-input"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          maxLength={100}
-          placeholder="動画を検索"
-          enterKeyHint="search"
-        />
-        <button className="btn-primary" disabled={busy || !query.trim()}>
-          検索
-        </button>
-      </form>
-
-      {playing && (
-        <div className="yt-frame">
-          <iframe
-            src={embedOf(playing.videoId)}
-            title="動画"
-            allow="encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
+      {/* 検索の画面。再生中は隠すだけなので、結果と入力と表示位置は消えない */}
+      <div style={{ display: isPlaying ? "none" : "block" }}>
+        <form className="yt-search" onSubmit={search}>
+          <input
+            className="auth-input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            maxLength={100}
+            placeholder="動画を検索"
+            enterKeyHint="search"
           />
+          <button className="btn-primary" disabled={busy || !query.trim()}>
+            検索
+          </button>
+        </form>
+
+        {busy && <p className="notice center">検索中…</p>}
+        {status && <p className="notice error center">{status}</p>}
+
+        {hits && hits.length > 0 && (
+          <ul className="yt-grid">
+            {hits.map((v) => (
+              <li key={v.videoId}>
+                <button className="yt-card" onClick={() => setPlaying(v)}>
+                  <span className="yt-thumb">
+                    <img src={thumbOf(v.videoId)} alt="" loading="lazy" />
+                  </span>
+                  <span className="yt-title">{v.title || "無題"}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* 再生の画面：動画だけを出す。戻ると検索の画面に戻る */}
+      {playing && (
+        <div className="yt-player">
+          <div className="yt-frame">
+            <iframe
+              key={playing.videoId}
+              src={embedOf(playing.videoId)}
+              title={playing.title || "動画"}
+              allow="encrypted-media; picture-in-picture; fullscreen"
+              allowFullScreen
+            />
+          </div>
+          <div className="yt-player-info">
+            <p className="yt-player-title">{playing.title || "無題"}</p>
+            <button className="btn-primary" onClick={() => setPlaying(null)}>
+              検索結果に戻る
+            </button>
+          </div>
         </div>
-      )}
-
-      {busy && <p className="notice center">検索中…</p>}
-      {status && <p className="notice error center">{status}</p>}
-
-      {hits && hits.length > 0 && (
-        <ul className="open-list yt-list">
-          {hits.map((v) => (
-            <li key={v.videoId}>
-              <button
-                className={`yt-item ${playing?.videoId === v.videoId ? "on" : ""}`}
-                onClick={() => setPlaying(v)}
-              >
-                <span className="yt-thumb">
-                  <img src={thumbOf(v.videoId)} alt="" loading="lazy" />
-                </span>
-                <span className="yt-title">{v.title || "無題"}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
       )}
     </div>
   );
