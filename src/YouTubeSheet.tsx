@@ -97,9 +97,11 @@ export function YouTubeSheet({ onClose }: { onClose: () => void }) {
           <div className="yt-frame">
             <iframe
               key={playing.videoId}
-              src={embedOf(playing.videoId)}
+              src={`${embedOf(playing.videoId)}?playsinline=1&rel=0&origin=${encodeURIComponent(window.location.origin)}`}
               title={playing.title || "動画"}
-              allow="encrypted-media; picture-in-picture; fullscreen"
+              // 参照元を送らないと YouTube が「プレイヤーの設定エラー」を出すので、必ず送る
+              referrerPolicy="strict-origin-when-cross-origin"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
               allowFullScreen
             />
           </div>

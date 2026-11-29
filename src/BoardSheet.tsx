@@ -386,8 +386,18 @@ function BoardCard({
 }) {
   return (
     <article className="board-card">
-      <PostHead post={post} />
-      {post.body && <p className="board-body">{post.body}</p>}
+      {/* 一覧では、文字の部分を押すと詳細画面を開く */}
+      <div
+        className={onOpen ? "board-tap" : undefined}
+        onClick={onOpen}
+        onKeyDown={onOpen ? (e) => e.key === "Enter" && onOpen() : undefined}
+        role={onOpen ? "button" : undefined}
+        tabIndex={onOpen ? 0 : undefined}
+        aria-label={onOpen ? "投稿の詳細を開く" : undefined}
+      >
+        <PostHead post={post} />
+        {post.body && <p className="board-body">{post.body}</p>}
+      </div>
       {post.imageUrl && <PostImage url={post.imageUrl} onOpen={onImage} />}
       <PostActions post={post} onReply={onReply} onLike={onLike} onOpen={onOpen} onDelete={onDelete} />
     </article>
@@ -458,7 +468,7 @@ function PostImage({ url, onOpen, small = false }: { url: string; onOpen: (url: 
   const [missing, setMissing] = useState(false);
   if (missing) return <p className="board-image-missing">画像を読み込めませんでした</p>;
   return (
-    <button className={`board-image${small ? " small" : ""}`} onClick={() => onOpen(url)} aria-label="画像を大きく表示">
+    <button className={`board-image${small ? " small" : ""}`} onClick={(e) => { e.stopPropagation(); onOpen(url); }} aria-label="画像を大きく表示">
       <img src={url} alt="投稿の画像" loading="lazy" decoding="async" onError={() => setMissing(true)} />
     </button>
   );
