@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { api, put } from "./api";
 import { Avatar } from "./Avatar";
 import { Cover } from "./Cover";
@@ -126,21 +127,43 @@ export function ProfileSheet({
         </div>
       )}
 
-      {noteDraft !== null ? (
-        <div className="note editing">
-          <span className="note-tag">ノート</span>
-          <input value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} maxLength={60} autoFocus />
-          <button className="btn-small accent" disabled={busy} onClick={() => void saveNote()}>
-            保存
-          </button>
-        </div>
-      ) : (
-        <button className="note" onClick={() => setNoteDraft(note?.body ?? "")}>
-          <span className="note-tag">ノート</span>
-          <span className={note ? "" : "muted"}>{note ? note.body : "書く（24時間で消えます）"}</span>
-          <Icon name="edit" size={16} className="chev" />
-        </button>
-      )}
+      <button className="note" onClick={() => setNoteDraft(note?.body ?? "")}>
+        <span className="note-tag">ノート</span>
+        <span className={note ? "" : "muted"}>{note ? note.body : "書く（24時間で消えます）"}</span>
+        <Icon name="edit" size={16} className="chev" />
+      </button>
+
+      {noteDraft !== null &&
+        createPortal(
+          <div className="note-backdrop" onClick={() => !busy && setNoteDraft(null)}>
+            <div className="note-modal" role="dialog" aria-modal="true" aria-label="ノートを書く" onClick={(e) => e.stopPropagation()}>
+              <div className="note-modal-head">
+                <strong>ノートを書く</strong>
+                <span className="muted small">24時間で消えます</span>
+              </div>
+              <textarea
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                maxLength={60}
+                rows={3}
+                autoFocus
+                placeholder="ひと言を書く"
+              />
+              <div className="note-modal-foot">
+                <small className="muted">{noteDraft.length}/60</small>
+                <div>
+                  <button className="btn-small" disabled={busy} onClick={() => setNoteDraft(null)}>
+                    キャンセル
+                  </button>
+                  <button className="btn-small accent" disabled={busy} onClick={() => void saveNote()}>
+                    保存
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {note && noteDraft === null && (
         <button className="pill note-view" onClick={() => setViewNoteId(note.id)}>

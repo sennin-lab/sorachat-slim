@@ -20,6 +20,8 @@ import { board } from "./board.js";
 import { calls } from "./calls.js";
 import { surveys } from "./surveys.js";
 import { youtube } from "./youtube.js";
+import { memos } from "./memos.js";
+import { feedback } from "./feedback.js";
 import { startImageSweeper } from "./images.js";
 import { BlockedError } from "./messages.js";
 import { attachRealtime } from "./realtime.js";
@@ -65,6 +67,8 @@ app.use("/api", surveys);
 app.use("/api", admin);
 app.use("/api", board);
 app.use("/api", youtube);
+app.use("/api", memos);
+app.use("/api", feedback);
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "見つかりません。" });
 });

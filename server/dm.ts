@@ -45,7 +45,7 @@ export const dm = Router();
 dm.use("/dm", requireAuth);
 
 const USERNAME = /^[a-z0-9_]{3,20}$/;
-export const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+export const REACTIONS = ["👍", "👎", "❤️", "😂", "😮", "😢", "🙏"];
 
 type Role = "owner" | "member";
 const messageRow = async (messageId: string): Promise<MessageRow | null> => {

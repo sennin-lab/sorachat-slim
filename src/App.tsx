@@ -8,6 +8,7 @@ import { clearCache, loadMeDb, saveMeDb } from "./cache";
 import { GroupCallHost } from "./GroupCallScreen";
 import { Home } from "./Home";
 import { Intro, hasSeenIntro, resetIntro } from "./Intro";
+import { CoachTour } from "./CoachTour";
 import { MaintenanceScreen } from "./Maintenance";
 import type { BanInfo, Me } from "./types";
 import { syncAvatars } from "./avatarCache";
@@ -96,6 +97,7 @@ export default function App() {
       />
       <GroupCallHost me={me} />
       <SurveyGate />
+      <CoachTour />
     </>
   );
 }

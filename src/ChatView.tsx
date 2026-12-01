@@ -715,6 +715,24 @@ export function ChatView({
     textRef.current?.focus();
   };
 
+  // 引用: 相手の言葉を「> 」付きで入力欄に入れる。続けて自分の言葉を書ける
+  const startQuote = (m: Message) => {
+    setMenuFor(null);
+    const body = (m.body ?? "").trim();
+    if (!body) return;
+    const quoted = body
+      .split("\n")
+      .map((line) => `> ${line}`)
+      .join("\n");
+    if (editing) {
+      setEditing(null);
+      setText(`${quoted}\n`);
+    } else {
+      setText((current) => (current.trim() ? `${quoted}\n\n${current}` : `${quoted}\n`));
+    }
+    textRef.current?.focus();
+  };
+
   const cancelEdit = () => {
     setEditing(null);
     setText("");
@@ -1206,6 +1224,7 @@ export function ChatView({
           onClose={() => setMenuFor(null)}
           onReact={(emoji) => void react(menu.id, emoji)}
           onReply={() => startReply(menu)}
+          onQuote={() => startQuote(menu)}
           onCopy={() => void copy(menu)}
           onEdit={() => startEdit(menu)}
           onForward={() => {

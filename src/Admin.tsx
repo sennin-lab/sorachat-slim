@@ -257,7 +257,7 @@ function FullAccessLogin({ onDone }: { onDone: () => void }) {
 type Go = (to: string) => void;
 
 function Dashboard({ go, fullAccess }: { go: Go; fullAccess: boolean }) {
-  const [tab, setTab] = useState<"users" | "chats" | "news" | "maintenance" | "ip" | "survey">("users");
+  const [tab, setTab] = useState<"users" | "chats" | "news" | "maintenance" | "ip" | "survey" | "feedback">("users");
   // フルアクセスでないときはチャットタブを出さない（通常管理者に存在を知らせない）
   const effectiveTab = !fullAccess && tab === "chats" ? "users" : tab;
   return (
@@ -280,6 +280,9 @@ function Dashboard({ go, fullAccess }: { go: Go; fullAccess: boolean }) {
         <button role="tab" aria-selected={effectiveTab === "survey"} className={effectiveTab === "survey" ? "on" : ""} onClick={() => setTab("survey")}>
           アンケート
         </button>
+        <button role="tab" aria-selected={effectiveTab === "feedback"} className={effectiveTab === "feedback" ? "on" : ""} onClick={() => setTab("feedback")}>
+          要望・問い合わせ
+        </button>
         <button role="tab" aria-selected={effectiveTab === "ip"} className={effectiveTab === "ip" ? "on" : ""} onClick={() => setTab("ip")}>
           IP BAN
         </button>
@@ -292,6 +295,8 @@ function Dashboard({ go, fullAccess }: { go: Go; fullAccess: boolean }) {
         <AnnouncementPanel />
       ) : effectiveTab === "survey" ? (
         <SurveyPanel />
+      ) : effectiveTab === "feedback" ? (
+        <FeedbackPanel />
       ) : effectiveTab === "ip" ? (
         <IpBanPanel />
       ) : (
@@ -1437,5 +1442,95 @@ function SurveyResults({ id }: { id: string }) {
         </section>
       ))}
     </div>
+  );
+}
+
+
+// 利用者から /fordev に届いた、お問い合わせ・欲しい機能の一覧
+type FeedbackItem = {
+  id: string;
+  kind: "contact" | "feature";
+  title: string;
+  body: string;
+  contact: string | null;
+  status: "new" | "reviewing" | "done";
+  created_at: string;
+  user: { username: string; displayName: string } | null;
+};
+const FEEDBACK_STATUS_LABEL: Record<FeedbackItem["status"], string> = { new: "未対応", reviewing: "確認中", done: "対応済み" };
+const FEEDBACK_KIND_LABEL: Record<FeedbackItem["kind"], string> = { contact: "お問い合わせ", feature: "欲しい機能" };
+
+function FeedbackPanel() {
+  const [filter, setFilter] = useState<"" | FeedbackItem["status"]>("new");
+  const [list, setList] = useState<FeedbackItem[] | null>(null);
+  const [error, setError] = useState("");
+
+  const load = () => {
+    setError("");
+    adminApi<FeedbackItem[]>(`/api/admin/feedback${filter ? `?status=${filter}` : ""}`)
+      .then(setList)
+      .catch((err) => setError(msg(err)));
+  };
+
+  useEffect(() => {
+    setList(null);
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter]);
+
+  const setStatus = async (item: FeedbackItem, status: FeedbackItem["status"]) => {
+    setError("");
+    try {
+      await adminApi(`/api/admin/feedback/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status })
+      });
+      load();
+    } catch (err) {
+      setError(msg(err));
+    }
+  };
+
+  return (
+    <section className="feedback-panel">
+      <div className="admin-segment" role="tablist">
+        {(["new", "reviewing", "done", ""] as const).map((value) => (
+          <button key={value || "all"} role="tab" aria-selected={filter === value} className={filter === value ? "on" : ""} onClick={() => setFilter(value)}>
+            {value ? FEEDBACK_STATUS_LABEL[value] : "すべて"}
+          </button>
+        ))}
+      </div>
+      {error && <p className="notice error">{error}</p>}
+      {list === null ? (
+        <p className="notice center">読み込んでいます…</p>
+      ) : list.length === 0 ? (
+        <p className="notice center muted">該当する内容はありません。</p>
+      ) : (
+        <ul className="feedback-list">
+          {list.map((item) => (
+            <li key={item.id} className={`feedback-card kind-${item.kind} status-${item.status}`}>
+              <div className="feedback-meta">
+                <span className="feedback-kind">{FEEDBACK_KIND_LABEL[item.kind]}</span>
+                <span className="muted small">{fmt(item.created_at)}</span>
+                <span className="feedback-who">
+                  {item.user ? `${item.user.displayName}（@${item.user.username}）` : "（退会したユーザー）"}
+                </span>
+              </div>
+              <strong className="feedback-title">{item.title}</strong>
+              <p className="feedback-body">{item.body}</p>
+              {item.contact && <p className="muted small">連絡先：{item.contact}</p>}
+              <div className="feedback-actions">
+                {(["new", "reviewing", "done"] as const).map((value) => (
+                  <button key={value} className={item.status === value ? "on" : ""} disabled={item.status === value} onClick={() => void setStatus(item, value)}>
+                    {FEEDBACK_STATUS_LABEL[value]}
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

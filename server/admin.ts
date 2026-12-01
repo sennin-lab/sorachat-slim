@@ -827,3 +827,43 @@ admin.delete("/admin/surveys/:id", async (req, res) => {
   if (error) throw error;
   res.json({ ok: true });
 });
+
+// お問い合わせ・欲しい機能の一覧（/fordev から届いたもの）
+const FEEDBACK_STATUSES = ["new", "reviewing", "done"] as const;
+
+admin.get("/admin/feedback", async (req, res) => {
+  const status = typeof req.query.status === "string" ? req.query.status : "";
+  let query = sb
+    .from("sc_feedback")
+    .select("id, user_id, kind, title, body, contact, status, created_at")
+    .order("created_at", { ascending: false })
+    .limit(300);
+  if ((FEEDBACK_STATUSES as readonly string[]).includes(status)) query = query.eq("status", status);
+  const { data, error } = await query;
+  if (error) throw error;
+  const rows = (data ?? []) as { user_id: string }[];
+  const ids = [...new Set(rows.map((r) => r.user_id))];
+  const { data: users, error: userError } = ids.length
+    ? await sb.from("sc_users").select("id, username, display_name").in("id", ids)
+    : { data: [], error: null };
+  if (userError) throw userError;
+  const byId = new Map(((users ?? []) as { id: string; username: string; display_name: string }[]).map((u) => [u.id, u]));
+  res.json(
+    rows.map((r) => {
+      const u = byId.get(r.user_id);
+      return { ...r, user: u ? { username: u.username, displayName: u.display_name } : null };
+    })
+  );
+});
+
+admin.patch("/admin/feedback/:id", async (req, res) => {
+  const id = String(req.params.id);
+  const status = req.body?.status;
+  if (!UUID.test(id) || !(FEEDBACK_STATUSES as readonly unknown[]).includes(status)) {
+    res.status(400).json({ error: "状態を確かめてください。" });
+    return;
+  }
+  const { error } = await sb.from("sc_feedback").update({ status }).eq("id", id);
+  if (error) throw error;
+  res.json({ ok: true });
+});

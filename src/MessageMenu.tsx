@@ -9,6 +9,7 @@ export function MessageMenu({
   onClose,
   onReact,
   onReply,
+  onQuote,
   onCopy,
   onEdit,
   onForward,
@@ -19,6 +20,7 @@ export function MessageMenu({
   onClose: () => void;
   onReact: (emoji: string) => void;
   onReply: () => void;
+  onQuote: () => void;
   onCopy: () => void;
   onEdit: () => void;
   onForward: () => void;
@@ -40,6 +42,11 @@ export function MessageMenu({
         {!message.deleted && (
           <button onClick={onReply}>
             <i className="fa-solid fa-reply" aria-hidden="true" /> 返信
+          </button>
+        )}
+        {isText && (
+          <button onClick={onQuote}>
+            <Icon name="chat" size={20} /> 引用
           </button>
         )}
         {isText && (

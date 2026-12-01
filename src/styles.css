@@ -3184,3 +3184,59 @@ button.profile-avatar { padding: 0; font: inherit; color: inherit; }
 /* 掲示板：一覧の投稿は文字の部分を押すと詳細へ */
 .board-tap { cursor: pointer; }
 .board-tap:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; border-radius: 8px; }
+
+/* ===== 追加: ノートの窓（モーダル） ===== */
+.note-backdrop { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.45); }
+.note-modal { width: min(92vw, 400px); padding: 18px; border-radius: 18px; background: var(--surface, #fff); color: var(--text, #111); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28); display: grid; gap: 12px; }
+.note-modal-head { display: flex; flex-direction: column; gap: 2px; }
+.note-modal textarea { width: 100%; resize: vertical; min-height: 84px; padding: 10px 12px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 12px; font: inherit; background: transparent; color: inherit; }
+.note-modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.note-modal-foot > div { display: flex; gap: 8px; }
+
+/* ===== 追加: 吹き出しの操作案内 ===== */
+.tour-layer { position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, 0.5); }
+.tour-spot { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5); outline: 2px solid #fff; pointer-events: none; transition: all 0.25s ease; }
+.tour-bubble { position: fixed; padding: 14px 16px; border-radius: 16px; background: #fff; color: #111; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.3); display: grid; gap: 6px; }
+.tour-bubble.has-arrow::after { content: ""; position: absolute; left: var(--arrow-x, 50%); bottom: -8px; width: 16px; height: 16px; background: #fff; transform: translateX(-50%) rotate(45deg); }
+.tour-count { font-size: 12px; color: #6b7280; }
+.tour-bubble p { margin: 0; font-size: 14px; line-height: 1.6; }
+.tour-actions { display: flex; justify-content: space-between; margin-top: 6px; }
+.tour-actions button { border: 0; border-radius: 999px; padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+.tour-skip { background: transparent; color: #6b7280; }
+.tour-next { background: #2563eb; color: #fff; }
+
+/* ===== 追加: メモ ===== */
+.memo-list { list-style: none; margin: 0; padding: 8px 12px; display: grid; gap: 10px; }
+.memo-card { display: flex; align-items: flex-start; gap: 8px; border-radius: 14px; background: rgba(127, 127, 127, 0.1); padding: 4px 6px 4px 0; }
+.memo-open { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; padding: 12px; font: inherit; color: inherit; cursor: pointer; display: grid; gap: 4px; }
+.memo-open p { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.6; }
+.memo-editor { padding: 12px; display: grid; gap: 6px; }
+.memo-editor textarea { width: 100%; min-height: 60vh; padding: 12px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 14px; font: inherit; resize: vertical; background: transparent; color: inherit; }
+.memo-save { font-weight: 700; }
+
+/* ===== 追加: /fordev（お問い合わせ・ご要望） ===== */
+.fordev-page { min-height: 100dvh; box-sizing: border-box; padding: 24px 16px; max-width: 560px; margin: 0 auto; }
+.fordev-head h1 { font-size: 20px; margin: 0 0 6px; }
+.fordev-card { display: grid; gap: 14px; padding: 18px; border-radius: 18px; background: rgba(127, 127, 127, 0.1); }
+.fordev-card label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.fordev-card input, .fordev-card textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 12px; font: inherit; font-weight: 400; background: transparent; color: inherit; }
+.fordev-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fordev-kinds button { padding: 10px; border-radius: 999px; border: 1px solid rgba(127, 127, 127, 0.4); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.fordev-kinds button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.fordev-submit { padding: 12px; border: 0; border-radius: 999px; background: #2563eb; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.fordev-submit:disabled { opacity: 0.5; cursor: default; }
+.fordev-link { color: #2563eb; font-weight: 600; }
+
+/* ===== 追加: 管理者パネル「要望・問い合わせ」 ===== */
+.feedback-panel { display: grid; gap: 12px; }
+.feedback-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.feedback-card { padding: 14px; border-radius: 14px; border: 1px solid rgba(127, 127, 127, 0.25); display: grid; gap: 6px; }
+.feedback-card.status-done { opacity: 0.6; }
+.feedback-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; }
+.feedback-kind { padding: 2px 8px; border-radius: 999px; background: rgba(37, 99, 235, 0.15); color: #2563eb; font-weight: 700; }
+.feedback-kind-label { font-weight: 700; }
+.feedback-title { font-size: 15px; }
+.feedback-body { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.6; font-size: 14px; }
+.feedback-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.feedback-actions button { padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(127, 127, 127, 0.4); background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.feedback-actions button.on { background: #2563eb; border-color: #2563eb; color: #fff; }

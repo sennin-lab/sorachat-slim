@@ -11,6 +11,7 @@ import { NotifyPrompt } from "./NotifyPrompt";
 import { OpenChatSheet } from "./OpenChatSheet";
 import { YouTubeSheet } from "./YouTubeSheet";
 import { BoardSheet } from "./BoardSheet";
+import { MemoSheet } from "./MemoSheet";
 import { ChatBootScreen } from "./Loading";
 import { AddFriendSheet } from "./AddFriendSheet";
 import { FriendsTab } from "./FriendsTab";
@@ -79,6 +80,7 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
   const [showOpenChats, setShowOpenChats] = useState(false);
   const [showYouTube, setShowYouTube] = useState(false);
   const [showBoard, setShowBoard] = useState(false);
+  const [showMemo, setShowMemo] = useState(false);
   const [showNotifyPrompt, setShowNotifyPrompt] = useState(() => shouldAskNotify(me));
   const [showAdd, setShowAdd] = useState(false);
   // 友だちが増えた・減ったときに友だち一覧を取り直すための番号
@@ -326,6 +328,15 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
                   </button>
                 </li>
                 <li>
+                  <button onClick={() => setShowMemo(true)}>
+                      <span className="option-icon">
+                        <Icon name="edit" size={20} />
+                      </span>
+                      メモ
+                      <Icon name="chevron" size={18} className="chev" />
+                    </button>
+                </li>
+                <li>
                   <button onClick={() => setShowYouTube(true)}>
                     <span className="option-icon">
                       <Icon name="play" size={20} />
@@ -352,6 +363,7 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
           {TABS.map((t) => (
             <button
               key={t.id}
+              data-tour={`tab-${t.id}`}
               className={`tab-btn ${tab === t.id ? "on" : ""}`}
               aria-current={tab === t.id ? "page" : undefined}
               onClick={() => pickTab(t.id)}
@@ -447,6 +459,7 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
       )}
       {showYouTube && <YouTubeSheet onClose={() => setShowYouTube(false)} />}
       {showBoard && <BoardSheet onClose={() => setShowBoard(false)} />}
+      {showMemo && <MemoSheet onClose={() => setShowMemo(false)} />}
       {showOpenChats && (
         <OpenChatSheet
           onClose={() => setShowOpenChats(false)}

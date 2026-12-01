@@ -26,6 +26,7 @@ export function markIntroSeen() {
 export function resetIntro() {
   try {
     window.localStorage.removeItem(INTRO_KEY);
+    window.localStorage.removeItem("sorachat.tour.v1");
   } catch {
     // 何もしない
   }
