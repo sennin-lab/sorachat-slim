@@ -3240,3 +3240,8 @@ button.profile-avatar { padding: 0; font: inherit; color: inherit; }
 .feedback-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .feedback-actions button { padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(127, 127, 127, 0.4); background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
 .feedback-actions button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+
+/* 管理人（機能のチェック欄・管理人の一覧） */
+.admin-perms { display: grid; gap: 8px; margin: 10px 0 4px; }
+.admin-manager { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; }
+.admin-manager .admin-inline { flex-wrap: wrap; }

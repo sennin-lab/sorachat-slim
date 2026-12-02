@@ -83,6 +83,21 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
   const [showMemo, setShowMemo] = useState(false);
   const [showNotifyPrompt, setShowNotifyPrompt] = useState(() => shouldAskNotify(me));
   const [showAdd, setShowAdd] = useState(false);
+  // 管理人に任命されている人だけ、その他タブに「管理人画面」を出す
+  const [managerOn, setManagerOn] = useState(false);
+  useEffect(() => {
+    api<{ manager: boolean }>("/api/admin/manager/me")
+      .then((data) => setManagerOn(data.manager))
+      .catch(() => setManagerOn(false));
+  }, []);
+  const openManagerPage = async () => {
+    try {
+      await api("/api/admin/manager/enter", post());
+      window.location.assign("/admin");
+    } catch {
+      window.alert("管理人画面を開けませんでした。");
+    }
+  };
   // 友だちが増えた・減ったときに友だち一覧を取り直すための番号
   const [friendsVersion, setFriendsVersion] = useState(0);
   const bumpFriends = () => setFriendsVersion((v) => v + 1);
@@ -345,6 +360,17 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
                     <Icon name="chevron" size={18} className="chev" />
                   </button>
                 </li>
+                {managerOn && (
+                  <li>
+                    <button onClick={() => void openManagerPage()}>
+                      <span className="option-icon">
+                        <Icon name="shield" size={20} />
+                      </span>
+                      管理人画面
+                      <Icon name="chevron" size={18} className="chev" />
+                    </button>
+                  </li>
+                )}
                 <li>
                   <button onClick={() => setShowSettings(true)}>
                     <span className="option-icon">

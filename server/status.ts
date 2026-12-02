@@ -225,7 +225,7 @@ const FEATURES: FeatureDef[] = [
     optional: ["senninai"],
     note: "senninai が応答しないときは、固定の問題で続けます"
   },
-  { id: "admin", group: "管理", name: "管理者パネル", needs: ["cfg:admin", "table:sc_users"] }
+  { id: "admin", group: "管理", name: "管理者パネル", needs: ["cfg:admin", "table:sc_users", "table:sc_admin_managers"] }
 ];
 
 let cached: { at: number; report: StatusReport } | null = null;

@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import multer from "multer";
 import { accounts } from "./accounts.js";
-import { admin } from "./admin.js";
+import { admin, initializeAdminSessionSettings } from "./admin.js";
 import { config } from "./config.js";
 import { dm } from "./dm.js";
 import { resumeGameTimers } from "./games.js";
@@ -103,6 +103,7 @@ attachRealtime(server);
 server.listen(config.port, "0.0.0.0", () => {
   console.log(`SoraChat listening on ${config.port}`);
   initializeMaintenanceSettings().catch((error) => console.error("メンテナンス設定の初期化に失敗しました", error));
+  initializeAdminSessionSettings().catch((error) => console.error("管理者のログイン状態の初期化に失敗しました", error));
   reloadIpBans().catch((error) => console.error("IP BAN の一覧を読めませんでした", error));
   // 再起動前に始まったミニゲームの制限時間を引き継ぐ
   startImageSweeper();

@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { config } from "./config.js";
-import { banOf, cookieBase, forgetBan, forgetSessionsOf, type BanInfo } from "./auth.js";
+import { banOf, banOfUser, cookieBase, currentUserId, forgetBan, forgetSessionsOf, requireAuth, type BanInfo } from "./auth.js";
 import { disconnectUser } from "./hub.js";
 import { forgetAvatarPath, isAllowedImage, readImage, removeImage, saveImage, upload } from "./media.js";
 import { sb } from "./supabase.js";
@@ -20,23 +20,84 @@ export const ADMIN_COOKIE = "sc_admin";
 export const ADMIN_FULL_COOKIE = "sc_admin_full";
 const ADMIN_MS = 12 * 60 * 60 * 1000;
 
+// 管理人に任せられる機能（フル管理者が任命するときに選ぶ）。
+// チャットの閲覧・メッセージ削除は暗号鍵が要るため、管理人には渡せない（フル管理者だけ）
+export const ADMIN_PERMS = ["users", "ban", "profile", "news", "maintenance", "survey", "feedback", "appoint", "logout_all"] as const;
+export type AdminPerm = (typeof ADMIN_PERMS)[number];
+const isPerm = (value: unknown): value is AdminPerm => typeof value === "string" && (ADMIN_PERMS as readonly string[]).includes(value);
+// 管理者パスワードでログインした人は、管理人の追加（appoint）以外のすべてを使える（既存の機能はそのまま）
+const OWNER_PERMS: AdminPerm[] = ADMIN_PERMS.filter((p) => p !== "appoint");
+
+type AdminCtx = { owner: boolean; userId: string | null; perms: AdminPerm[] };
+
 // ---- 管理者の証明書（署名つきのCookie。サーバー側に保存しない）----
+// 形式: 「期限.署名」（管理者パスワードでログイン）／「期限.ユーザーID.署名」（管理人）
 const signKey = () => `${config.supabaseJwtSecret}:${config.adminPassword}`;
 const sign = (expiresAt: number) => crypto.createHmac("sha256", signKey()).update(`admin:${expiresAt}`).digest("base64url");
+const managerSign = (expiresAt: number, userId: string) =>
+  crypto.createHmac("sha256", signKey()).update(`admin-manager:${expiresAt}:${userId}`).digest("base64url");
 
-function makeToken() {
-  const expiresAt = Date.now() + ADMIN_MS;
-  return `${expiresAt}.${sign(expiresAt)}`;
+// 強制ログアウトの時刻。これより前に発行された管理者の証明書は使えない（発行時刻 = 期限 − 12時間）
+// adminLogoutAfter: 管理者全員（管理人を含む）。ownerLogoutAfter: パスワードでログインした人だけ
+let adminLogoutAfter = 0;
+let ownerLogoutAfter = 0;
+const LOGOUT_ALL_KEY = "admin_logout_after";
+const LOGOUT_OWNER_KEY = "admin_owner_logout_after";
+
+async function readLogoutTime(key: string): Promise<number> {
+  const { data, error } = await sb.from("sc_system_settings").select("setting_value").eq("setting_key", key).maybeSingle();
+  if (error) {
+    console.warn("管理者のログイン状態をDBから読み込めませんでした。", error.message);
+    return 0;
+  }
+  const at = Number((data?.setting_value as { at?: unknown } | null)?.at);
+  return Number.isFinite(at) && at > 0 ? at : 0;
 }
 
-function validToken(token: unknown) {
-  if (typeof token !== "string") return false;
-  const [expRaw, signature] = token.split(".");
-  const expiresAt = Number(expRaw);
-  if (!signature || !Number.isFinite(expiresAt) || expiresAt < Date.now()) return false;
-  const expected = Buffer.from(sign(expiresAt));
-  const given = Buffer.from(signature);
-  return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+export async function initializeAdminSessionSettings() {
+  adminLogoutAfter = await readLogoutTime(LOGOUT_ALL_KEY);
+  ownerLogoutAfter = await readLogoutTime(LOGOUT_OWNER_KEY);
+}
+
+async function saveLogoutTime(key: string, at: number) {
+  const { error } = await sb
+    .from("sc_system_settings")
+    .upsert({ setting_key: key, setting_value: { at }, updated_at: new Date(at).toISOString() }, { onConflict: "setting_key" });
+  if (error) throw new Error("強制ログアウトを保存できませんでした。SupabaseのSQLを適用してください。");
+}
+
+const ownerToken = (issuedAt: number) => {
+  const expiresAt = issuedAt + ADMIN_MS;
+  return `${expiresAt}.${sign(expiresAt)}`;
+};
+const managerToken = (userId: string, issuedAt: number) => {
+  const expiresAt = issuedAt + ADMIN_MS;
+  return `${expiresAt}.${userId}.${managerSign(expiresAt, userId)}`;
+};
+const makeToken = () => ownerToken(Date.now());
+
+const sameSignature = (expected: string, given: string) => {
+  const a = Buffer.from(expected);
+  const b = Buffer.from(given);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+// Cookie の証明書を読む。管理者パスワードなら userId は null、管理人なら userId あり。無効なら null
+function readAdminToken(token: unknown): { userId: string | null } | null {
+  if (typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 2 && parts.length !== 3) return null;
+  const expiresAt = Number(parts[0]);
+  const userId = parts.length === 3 ? parts[1] : null;
+  const signature = parts[parts.length - 1];
+  if (!signature || !Number.isFinite(expiresAt) || expiresAt < Date.now()) return null;
+  if (userId !== null && !UUID.test(userId)) return null;
+  const expected = userId === null ? sign(expiresAt) : managerSign(expiresAt, userId);
+  if (!sameSignature(expected, signature)) return null;
+  const issuedAt = expiresAt - ADMIN_MS;
+  if (issuedAt < adminLogoutAfter) return null;
+  if (userId === null && issuedAt < ownerLogoutAfter) return null;
+  return { userId };
 }
 
 // ---- フルアクセス（メッセージ・友だち関係の閲覧）用の証明書 ----
@@ -92,12 +153,62 @@ function loginLimit(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-export function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  if (!validToken(req.cookies?.[ADMIN_COOKIE])) {
-    res.status(401).json({ error: "管理者としてログインしてください。" });
+// 管理人の権限を DB から読む（取り消しや権限変更がすぐ効くように、毎回読む）。管理人でなければ null
+async function managerPerms(userId: string): Promise<AdminPerm[] | null> {
+  const { data, error } = await sb.from("sc_admin_managers").select("permissions").eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return ((data.permissions ?? []) as unknown[]).filter(isPerm);
+}
+
+export async function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  try {
+    const claim = readAdminToken(req.cookies?.[ADMIN_COOKIE]);
+    if (!claim) {
+      res.status(401).json({ error: "管理者としてログインしてください。" });
+      return;
+    }
+    if (claim.userId === null) {
+      const ctx: AdminCtx = { owner: true, userId: null, perms: OWNER_PERMS };
+      res.locals.admin = ctx;
+      next();
+      return;
+    }
+    // 管理人は、任命が取り消されていないか・利用停止になっていないかを確かめる
+    const perms = await managerPerms(claim.userId);
+    const ban = perms ? await banOfUser(claim.userId) : null;
+    if (!perms || ban) {
+      res.status(401).json({ error: "管理者としてログインしてください。" });
+      return;
+    }
+    const ctx: AdminCtx = { owner: false, userId: claim.userId, perms };
+    res.locals.admin = ctx;
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+/** 機能ごとの権限。管理者パスワードの人はすべて使える。管理人は任命時に選んだものだけ */
+export function requirePerm(...keys: AdminPerm[]) {
+  return (_req: Request, res: Response, next: NextFunction) => {
+    const ctx = res.locals.admin as AdminCtx | undefined;
+    if (ctx && (ctx.owner || keys.some((key) => ctx.perms.includes(key)))) {
+      next();
+      return;
+    }
+    res.status(403).json({ error: "この操作は権限がありません。フル管理者に確認してください。" });
+  };
+}
+
+/** 管理人の追加。フル管理者はいつでも、管理人は「管理人を追加する」を持つ人だけ */
+function requireAppointer(req: Request, res: Response, next: NextFunction) {
+  const ctx = res.locals.admin as AdminCtx | undefined;
+  if (hasFullAccess(req) || (ctx && !ctx.owner && ctx.perms.includes("appoint"))) {
+    next();
     return;
   }
-  next();
+  res.status(403).json({ error: "管理人を追加する権限がありません。" });
 }
 
 /** フルアクセス必須。通常管理者でもメッセージ・友だち関係は見られない */
@@ -170,19 +281,168 @@ admin.get("/admin/full/session", (req, res) => {
   res.json({ ok: true });
 });
 
+// ---- 管理人の入口（その他タブから。利用者としてログインしていて、管理人に任命されている人だけ）----
+// 利用者のログインで確かめて、管理者の証明書（管理人用）を Cookie に入れる。ここは管理者の画面の外にある
+admin.get("/admin/manager/me", requireAuth, async (_req, res) => {
+  const perms = await managerPerms(currentUserId(res));
+  res.set("Cache-Control", "no-store").json({ manager: perms !== null, permissions: perms ?? [] });
+});
+
+admin.post("/admin/manager/enter", requireAuth, async (_req, res) => {
+  const userId = currentUserId(res);
+  const perms = await managerPerms(userId);
+  if (!perms) {
+    res.status(403).json({ error: "管理人に任命されていません。" });
+    return;
+  }
+  res.cookie(ADMIN_COOKIE, managerToken(userId, Date.now()), { ...cookieBase, sameSite: "strict", maxAge: ADMIN_MS });
+  res.json({ ok: true });
+});
+
 // ここから下は管理者だけ
 admin.use("/admin", requireAdmin);
 
 admin.get("/admin/session", (_req, res) => {
+  const ctx = res.locals.admin as AdminCtx;
+  res.json({ ok: true, manager: !ctx.owner, permissions: ctx.perms });
+});
+
+// ---- 管理人（フル管理者が任命する。機能ごとに使える範囲を決める）----
+const permsSchema = z.array(z.enum(ADMIN_PERMS)).max(ADMIN_PERMS.length);
+const appointSchema = z.object({
+  username: z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,20}$/),
+  permissions: permsSchema
+});
+
+// 管理人の一覧（誰が任命したか・どの権限があるか）
+admin.get("/admin/managers", requireAppointer, async (_req, res) => {
+  const { data, error } = await sb
+    .from("sc_admin_managers")
+    .select("user_id, permissions, appointed_by, created_at")
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  const rows = (data ?? []) as { user_id: string; permissions: string[] | null; appointed_by: string | null; created_at: string }[];
+  const ids = [...new Set(rows.flatMap((r) => (r.appointed_by ? [r.user_id, r.appointed_by] : [r.user_id])))];
+  const names = new Map<string, { username: string; displayName: string }>();
+  if (ids.length) {
+    const { data: users, error: usersError } = await sb.from("sc_users").select("id, username, display_name").in("id", ids);
+    if (usersError) throw usersError;
+    for (const u of (users ?? []) as { id: string; username: string; display_name: string }[]) {
+      names.set(u.id, { username: u.username, displayName: u.display_name });
+    }
+  }
+  res.set("Cache-Control", "no-store").json(
+    rows.map((r) => ({
+      userId: r.user_id,
+      username: names.get(r.user_id)?.username ?? "",
+      displayName: names.get(r.user_id)?.displayName ?? "不明",
+      permissions: (r.permissions ?? []).filter(isPerm),
+      appointedBy: r.appointed_by === null ? "フル管理者" : names.get(r.appointed_by)?.displayName ?? "不明",
+      createdAt: r.created_at
+    }))
+  );
+});
+
+// 管理人を追加する。フル管理者は好きな権限を渡せる。管理人は自分が持つ権限の範囲だけ渡せる
+admin.post("/admin/managers", requireAppointer, async (req, res) => {
+  const parsed = appointSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "ユーザー名と権限を確かめてください。" });
+    return;
+  }
+  const ctx = res.locals.admin as AdminCtx;
+  const full = hasFullAccess(req);
+  const perms = [...new Set(parsed.data.permissions)];
+  if (!full && perms.some((p) => !ctx.perms.includes(p))) {
+    res.status(403).json({ error: "自分が持っていない権限は渡せません。" });
+    return;
+  }
+  const { data: target, error } = await sb.from("sc_users").select("id, is_bot").eq("username", parsed.data.username).maybeSingle();
+  if (error) throw error;
+  if (!target || target.is_bot || target.id === TEAM_ID) {
+    res.status(404).json({ error: "そのユーザーは見つかりません。" });
+    return;
+  }
+  if (target.id === ctx.userId) {
+    res.status(400).json({ error: "自分自身は任命できません。" });
+    return;
+  }
+  const { error: insertError } = await sb.from("sc_admin_managers").insert({
+    user_id: target.id,
+    permissions: perms,
+    appointed_by: full ? null : ctx.userId
+  });
+  if (insertError) {
+    if (insertError.code === "23505") {
+      res.status(409).json({ error: "すでに管理人に任命されています。" });
+      return;
+    }
+    throw insertError;
+  }
+  res.status(201).json({ ok: true });
+});
+
+// 権限の変更・取り消しはフル管理者だけ
+admin.patch("/admin/managers/:userId", requireFullAccess, async (req, res) => {
+  const id = String(req.params.userId);
+  const parsed = z.object({ permissions: permsSchema }).safeParse(req.body);
+  if (!UUID.test(id) || !parsed.success) {
+    res.status(400).json({ error: "権限の指定が正しくありません。" });
+    return;
+  }
+  const { data, error } = await sb
+    .from("sc_admin_managers")
+    .update({ permissions: [...new Set(parsed.data.permissions)], updated_at: new Date().toISOString() })
+    .eq("user_id", id)
+    .select("user_id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) {
+    res.status(404).json({ error: "管理人が見つかりません。" });
+    return;
+  }
+  res.json({ ok: true });
+});
+
+admin.delete("/admin/managers/:userId", requireFullAccess, async (req, res) => {
+  const id = String(req.params.userId);
+  if (!UUID.test(id)) {
+    res.status(404).json({ error: "管理人が見つかりません。" });
+    return;
+  }
+  const { error } = await sb.from("sc_admin_managers").delete().eq("user_id", id);
+  if (error) throw error;
+  res.json({ ok: true });
+});
+
+// 管理者（管理人を含む）を全員一斉ログアウトさせる。操作した本人のログインは残す
+admin.post("/admin/logout-all", requirePerm("logout_all"), async (_req, res) => {
+  const at = Date.now();
+  await saveLogoutTime(LOGOUT_ALL_KEY, at);
+  adminLogoutAfter = at;
+  const ctx = res.locals.admin as AdminCtx;
+  const token = ctx.userId ? managerToken(ctx.userId, at) : ownerToken(at);
+  res.cookie(ADMIN_COOKIE, token, { ...cookieBase, sameSite: "strict", maxAge: ADMIN_MS });
+  res.json({ ok: true });
+});
+
+// パスワードでログインした管理者だけを強制ログアウトする（フル管理者だけ。管理人は対象外）。
+// 操作したフル管理者本人がパスワードでログインしていれば、そのログインは残す
+admin.post("/admin/logout-owners", requireFullAccess, async (_req, res) => {
+  const at = Date.now();
+  await saveLogoutTime(LOGOUT_OWNER_KEY, at);
+  ownerLogoutAfter = at;
+  const ctx = res.locals.admin as AdminCtx;
+  if (ctx.owner) res.cookie(ADMIN_COOKIE, ownerToken(at), { ...cookieBase, sameSite: "strict", maxAge: ADMIN_MS });
   res.json({ ok: true });
 });
 
 // ---- メンテナンスモード ----
-admin.get("/admin/maintenance", (_req, res) => {
+admin.get("/admin/maintenance", requirePerm("maintenance"), (_req, res) => {
   res.set("Cache-Control", "no-store").json(getMaintenanceSettings());
 });
 
-admin.put("/admin/maintenance", async (req, res) => {
+admin.put("/admin/maintenance", requirePerm("maintenance"), async (req, res) => {
   const parsed = z.object({ enabled: z.boolean(), message: z.string().trim().max(500).optional() }).safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: "設定内容が正しくありません。" }); return; }
   try {
@@ -224,7 +484,7 @@ const userSummary = (u: UserRow) => ({
   ban: banOf(u) as BanInfo | null
 });
 
-admin.get("/admin/users", async (req, res) => {
+admin.get("/admin/users", requirePerm("users"), async (req, res) => {
   // 検索語の記号は取り除く（検索条件の書式を壊さないため）
   const q = String(req.query.q ?? "").trim().replace(/[^\p{L}\p{N}_ -]/gu, "").slice(0, 40);
   let query = sb.from("sc_users").select(USER_COLUMNS).order("created_at", { ascending: false }).limit(200);
@@ -234,7 +494,7 @@ admin.get("/admin/users", async (req, res) => {
   res.json(((data ?? []) as UserRow[]).map(userSummary));
 });
 
-admin.get("/admin/users/:id", async (req, res) => {
+admin.get("/admin/users/:id", requirePerm("users", "ban", "profile"), async (req, res) => {
   const id = idParam(req, res);
   if (!id) return;
   const { data: user, error } = await sb
@@ -279,7 +539,7 @@ admin.get("/admin/users/:id", async (req, res) => {
   });
 });
 
-admin.get("/admin/users/:id/avatar", async (req, res) => {
+admin.get("/admin/users/:id/avatar", requirePerm("users", "ban", "profile"), async (req, res) => {
   const id = idParam(req, res);
   if (!id) return;
   const { data } = await sb.from("sc_users").select("avatar_path").eq("id", id).maybeSingle();
@@ -304,7 +564,7 @@ const banSchema = z.object({
 });
 
 // BAN: 期間つき・永久から選ぶ。セッションは残し、利用者の画面に「利用停止」と期限を出す（ログアウトはできない）
-admin.post("/admin/users/:id/ban", async (req, res) => {
+admin.post("/admin/users/:id/ban", requirePerm("ban"), async (req, res) => {
   const id = idParam(req, res);
   if (!id) return;
   const parsed = banSchema.safeParse(req.body);
@@ -341,7 +601,7 @@ admin.post("/admin/users/:id/ban", async (req, res) => {
   res.json({ ok: true, ban: banOf({ banned_at: bannedAt, banned_until: bannedUntil, ban_reason: banReason }) });
 });
 
-admin.post("/admin/users/:id/unban", async (req, res) => {
+admin.post("/admin/users/:id/unban", requirePerm("ban"), async (req, res) => {
   const id = idParam(req, res);
   if (!id) return;
   const { error } = await sb.from("sc_users").update({ banned_at: null, banned_until: null, ban_reason: null }).eq("id", id);
@@ -353,7 +613,7 @@ admin.post("/admin/users/:id/unban", async (req, res) => {
 // ---- IP BAN ----
 const ipSchema = z.object({ ip: z.string().trim().max(64), reason: z.string().trim().max(200).optional() });
 
-admin.get("/admin/ip-bans", async (_req, res) => {
+admin.get("/admin/ip-bans", requirePerm("ban"), async (_req, res) => {
   const { data, error } = await sb.from("sc_ip_bans").select("ip, reason, created_at").order("created_at", { ascending: false });
   if (error) throw error;
   res.json(
@@ -366,7 +626,7 @@ admin.get("/admin/ip-bans", async (_req, res) => {
 });
 
 // IP を手入力して BAN する（IP が取得できなかった人や、既知の IP を止めるとき）
-admin.post("/admin/ip-bans", async (req, res) => {
+admin.post("/admin/ip-bans", requirePerm("ban"), async (req, res) => {
   const parsed = ipSchema.safeParse(req.body);
   const ip = parsed.success ? manualIp(parsed.data.ip) : null;
   if (!ip) {
@@ -377,7 +637,7 @@ admin.post("/admin/ip-bans", async (req, res) => {
   res.json({ ok: true, ip });
 });
 
-admin.delete("/admin/ip-bans/:ip", async (req, res) => {
+admin.delete("/admin/ip-bans/:ip", requirePerm("ban"), async (req, res) => {
   const ip = manualIp(req.params.ip);
   if (!ip) {
     res.status(400).json({ error: "IPアドレスの形式が正しくありません。" });
@@ -394,7 +654,7 @@ const userIpSchema = z.object({
   reason: z.string().trim().max(200).optional()
 });
 
-admin.post("/admin/users/:id/ip-ban", async (req, res) => {
+admin.post("/admin/users/:id/ip-ban", requirePerm("ban"), async (req, res) => {
   const id = idParam(req, res);
   if (!id) return;
   const parsed = userIpSchema.safeParse(req.body);
@@ -428,7 +688,7 @@ admin.post("/admin/users/:id/ip-ban", async (req, res) => {
 });
 
 // アイコン画像の設定・削除（管理者が不適切な画像を外したり、差し替えたりできる）
-admin.post("/admin/users/:id/avatar", upload.single("file"), async (req, res) => {
+admin.post("/admin/users/:id/avatar", requirePerm("profile"), upload.single("file"), async (req, res) => {
   const id = idParam(req, res);
   if (!id) return;
   if (!isAllowedImage(req.file)) {
@@ -449,7 +709,7 @@ admin.post("/admin/users/:id/avatar", upload.single("file"), async (req, res) =>
   res.json({ ok: true, hasAvatar: true });
 });
 
-admin.delete("/admin/users/:id/avatar", async (req, res) => {
+admin.delete("/admin/users/:id/avatar", requirePerm("profile"), async (req, res) => {
   const id = idParam(req, res);
   if (!id) return;
   const { data: user, error: readError } = await sb.from("sc_users").select("avatar_path").eq("id", id).maybeSingle();
@@ -466,7 +726,7 @@ admin.delete("/admin/users/:id/avatar", async (req, res) => {
 });
 
 // 管理者は、誰とでも友だちにできる（相手の承認は不要。相互に1行ずつ保存する）
-admin.post("/admin/users/:id/friends", async (req, res) => {
+admin.post("/admin/users/:id/friends", requirePerm("profile"), async (req, res) => {
   const id = idParam(req, res);
   if (!id) return;
   const parsed = z.object({ username: z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,20}$/) }).safeParse(req.body);
@@ -500,7 +760,7 @@ const passwordSchema = z.object({
   password: z.string().min(8, "パスワードは8文字以上にしてください。").max(72, "パスワードは72文字以内にしてください。")
 });
 
-admin.post("/admin/users/:id/password", async (req, res) => {
+admin.post("/admin/users/:id/password", requirePerm("profile"), async (req, res) => {
   const id = idParam(req, res);
   if (!id) return;
   const parsed = passwordSchema.safeParse(req.body);
@@ -570,7 +830,7 @@ admin.delete("/admin/messages/:id", requireFullAccess, async (req, res) => {
 // ---- お知らせ（開発チームから全ユーザーへ）----
 const announceSchema = z.object({ body: z.string().trim().min(1).max(1000) });
 
-admin.post("/admin/announcements", async (req, res) => {
+admin.post("/admin/announcements", requirePerm("news"), async (req, res) => {
   const parsed = announceSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "お知らせの本文を入力してください（1000文字まで）。" });
@@ -706,7 +966,7 @@ admin.get("/admin/conversations/:id/messages", requireFullAccess, async (req, re
 
 
 // ---- アンケート（管理者パネルから作成・配信・集計）----
-admin.get("/admin/surveys", async (_req, res) => {
+admin.get("/admin/surveys", requirePerm("survey"), async (_req, res) => {
   const { data, error } = await sb
     .from("sc_surveys")
     .select("id, title, description, questions, active, published_at, created_at")
@@ -733,7 +993,7 @@ admin.get("/admin/surveys", async (_req, res) => {
   );
 });
 
-admin.post("/admin/surveys", async (req, res) => {
+admin.post("/admin/surveys", requirePerm("survey"), async (req, res) => {
   const parsed = surveyInputSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message ?? "アンケートの内容を確かめてください。" });
@@ -755,7 +1015,7 @@ admin.post("/admin/surveys", async (req, res) => {
   res.status(201).json({ id: (data as { id: string }).id });
 });
 
-admin.get("/admin/surveys/:id", async (req, res) => {
+admin.get("/admin/surveys/:id", requirePerm("survey"), async (req, res) => {
   const id = String(req.params.id);
   if (!UUID.test(id)) {
     res.status(404).json({ error: "アンケートが見つかりません。" });
@@ -798,7 +1058,7 @@ admin.get("/admin/surveys/:id", async (req, res) => {
 });
 
 // 配信を始める・止める（始めた日時は最初の1回だけ記録する）
-admin.patch("/admin/surveys/:id", async (req, res) => {
+admin.patch("/admin/surveys/:id", requirePerm("survey"), async (req, res) => {
   const id = String(req.params.id);
   const active = typeof req.body?.active === "boolean" ? req.body.active : null;
   if (!UUID.test(id) || active === null) {
@@ -817,7 +1077,7 @@ admin.patch("/admin/surveys/:id", async (req, res) => {
   res.json({ ok: true, active });
 });
 
-admin.delete("/admin/surveys/:id", async (req, res) => {
+admin.delete("/admin/surveys/:id", requirePerm("survey"), async (req, res) => {
   const id = String(req.params.id);
   if (!UUID.test(id)) {
     res.status(404).json({ error: "アンケートが見つかりません。" });
@@ -831,7 +1091,7 @@ admin.delete("/admin/surveys/:id", async (req, res) => {
 // お問い合わせ・欲しい機能の一覧（/fordev から届いたもの）
 const FEEDBACK_STATUSES = ["new", "reviewing", "done"] as const;
 
-admin.get("/admin/feedback", async (req, res) => {
+admin.get("/admin/feedback", requirePerm("feedback"), async (req, res) => {
   const status = typeof req.query.status === "string" ? req.query.status : "";
   let query = sb
     .from("sc_feedback")
@@ -856,7 +1116,7 @@ admin.get("/admin/feedback", async (req, res) => {
   );
 });
 
-admin.patch("/admin/feedback/:id", async (req, res) => {
+admin.patch("/admin/feedback/:id", requirePerm("feedback"), async (req, res) => {
   const id = String(req.params.id);
   const status = req.body?.status;
   if (!UUID.test(id) || !(FEEDBACK_STATUSES as readonly unknown[]).includes(status)) {

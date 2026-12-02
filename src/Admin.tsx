@@ -41,6 +41,21 @@ type AdminMessage = {
 };
 type Unit = "minutes" | "hours" | "days";
 
+// 管理人に渡せる機能（フル管理者が選ぶ）。チャットの閲覧・メッセージ削除は暗号鍵が要るので、ここには出さない
+type AdminPerm = "users" | "ban" | "profile" | "news" | "maintenance" | "survey" | "feedback" | "appoint" | "logout_all";
+const PERM_OPTIONS: { key: AdminPerm; label: string }[] = [
+  { key: "users", label: "ユーザーを見る" },
+  { key: "ban", label: "利用停止・IP BAN" },
+  { key: "profile", label: "アイコン・友だち・パスワードの変更" },
+  { key: "news", label: "お知らせを送る" },
+  { key: "maintenance", label: "メンテナンスの切り替え" },
+  { key: "survey", label: "アンケート" },
+  { key: "feedback", label: "要望・問い合わせ" },
+  { key: "appoint", label: "管理人を追加する" },
+  { key: "logout_all", label: "管理人を一斉ログアウト" }
+];
+const permLabel = (key: AdminPerm) => PERM_OPTIONS.find((o) => o.key === key)?.label ?? key;
+
 const UNIT_LABEL: Record<Unit, string> = { minutes: "分", hours: "時間", days: "日" };
 const msg = (err: unknown) => (err instanceof ApiError ? err.message : "通信に失敗しました。");
 const fmt = (iso: string) =>
@@ -62,6 +77,8 @@ export function AdminApp() {
   const [session, setSession] = useState<"checking" | "in" | "out">("checking");
   // フルアクセス（メッセージ・友だち関係の閲覧）。通常管理者にはこの状態を見せない
   const [fullAccess, setFullAccess] = useState(false);
+  // 使える機能（管理者パスワードの人は全部。管理人は任命時に選ばれたもの）
+  const [perms, setPerms] = useState<AdminPerm[]>([]);
   // 未ログインのとき、/admin はダミーのデモサイトを出す。「管理者ログイン」を押したらログイン画面に進む
   const [loginOpen, setLoginOpen] = useState(false);
 
@@ -77,8 +94,11 @@ export function AdminApp() {
     const onExpired = () => setSession("out");
     window.addEventListener("popstate", onPop);
     window.addEventListener("admin-expired", onExpired);
-    adminApi("/api/admin/session")
-      .then(() => setSession("in"))
+    adminApi<{ permissions: AdminPerm[] }>("/api/admin/session")
+      .then((data) => {
+        setPerms(data.permissions);
+        setSession("in");
+      })
       .catch(() => setSession("out"));
     // フルアクセスの有無は別クッキー。失敗しても通常管理者には何も出さない
     api("/api/admin/full/session")
@@ -160,11 +180,11 @@ export function AdminApp() {
       </header>
       <main className="admin-main">
         {userMatch ? (
-          <UserPage id={userMatch[1]} go={go} fullAccess={fullAccess} />
+          <UserPage id={userMatch[1]} go={go} fullAccess={fullAccess} perms={perms} />
         ) : chatMatch && fullAccess ? (
           <ChatPage id={chatMatch[1]} go={go} />
         ) : (
-          <Dashboard go={go} fullAccess={fullAccess} />
+          <Dashboard go={go} fullAccess={fullAccess} perms={perms} />
         )}
       </main>
     </div>
@@ -195,6 +215,7 @@ function AdminLogin({ onDone }: { onDone: () => void }) {
         <span className="admin-brand-mark large">S</span>
         <h1>管理者ログイン</h1>
         <p className="muted small">SoraChat の管理画面です</p>
+        <p className="muted small">管理人の方は、アプリの「その他」から「管理人画面」を開いてください</p>
         <input
           className="auth-input"
           type="password"
@@ -256,40 +277,38 @@ function FullAccessLogin({ onDone }: { onDone: () => void }) {
 
 type Go = (to: string) => void;
 
-function Dashboard({ go, fullAccess }: { go: Go; fullAccess: boolean }) {
-  const [tab, setTab] = useState<"users" | "chats" | "news" | "maintenance" | "ip" | "survey" | "feedback">("users");
-  // フルアクセスでないときはチャットタブを出さない（通常管理者に存在を知らせない）
-  const effectiveTab = !fullAccess && tab === "chats" ? "users" : tab;
+type DashTab = "users" | "chats" | "news" | "maintenance" | "ip" | "survey" | "feedback" | "managers";
+
+function Dashboard({ go, fullAccess, perms }: { go: Go; fullAccess: boolean; perms: AdminPerm[] }) {
+  const can = (key: AdminPerm) => perms.includes(key);
+  // 出すタブは使える機能だけ。チャットはフルアクセスのときだけ（通常管理者に存在を知らせない）
+  const tabs: { id: DashTab; label: string }[] = [
+    ...(can("users") ? [{ id: "users" as const, label: "ユーザー" }] : []),
+    ...(fullAccess ? [{ id: "chats" as const, label: "チャット" }] : []),
+    ...(can("news") ? [{ id: "news" as const, label: "お知らせ" }] : []),
+    ...(can("maintenance") ? [{ id: "maintenance" as const, label: "メンテナンス" }] : []),
+    ...(can("survey") ? [{ id: "survey" as const, label: "アンケート" }] : []),
+    ...(can("feedback") ? [{ id: "feedback" as const, label: "要望・問い合わせ" }] : []),
+    ...(can("ban") ? [{ id: "ip" as const, label: "IP BAN" }] : []),
+    ...(fullAccess || can("appoint") || can("logout_all") ? [{ id: "managers" as const, label: "管理人" }] : [])
+  ];
+  const [tab, setTab] = useState<DashTab>(tabs[0]?.id ?? "users");
+  const effectiveTab = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
+  if (!effectiveTab) {
+    return <p className="notice">利用できる機能がありません。フル管理者に確認してください。</p>;
+  }
   return (
     <>
       <div className="admin-segment" role="tablist">
-        <button role="tab" aria-selected={effectiveTab === "users"} className={effectiveTab === "users" ? "on" : ""} onClick={() => setTab("users")}>
-          ユーザー
-        </button>
-        {fullAccess && (
-          <button role="tab" aria-selected={effectiveTab === "chats"} className={effectiveTab === "chats" ? "on" : ""} onClick={() => setTab("chats")}>
-            チャット
+        {tabs.map((t) => (
+          <button key={t.id} role="tab" aria-selected={effectiveTab === t.id} className={effectiveTab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
+            {t.label}
           </button>
-        )}
-        <button role="tab" aria-selected={effectiveTab === "news"} className={effectiveTab === "news" ? "on" : ""} onClick={() => setTab("news")}>
-          お知らせ
-        </button>
-        <button role="tab" aria-selected={effectiveTab === "maintenance"} className={effectiveTab === "maintenance" ? "on" : ""} onClick={() => setTab("maintenance")}>
-          メンテナンス
-        </button>
-        <button role="tab" aria-selected={effectiveTab === "survey"} className={effectiveTab === "survey" ? "on" : ""} onClick={() => setTab("survey")}>
-          アンケート
-        </button>
-        <button role="tab" aria-selected={effectiveTab === "feedback"} className={effectiveTab === "feedback" ? "on" : ""} onClick={() => setTab("feedback")}>
-          要望・問い合わせ
-        </button>
-        <button role="tab" aria-selected={effectiveTab === "ip"} className={effectiveTab === "ip" ? "on" : ""} onClick={() => setTab("ip")}>
-          IP BAN
-        </button>
+        ))}
       </div>
       {effectiveTab === "users" ? (
         <UsersList go={go} />
-      ) : effectiveTab === "chats" && fullAccess ? (
+      ) : effectiveTab === "chats" ? (
         <ChatsList go={go} />
       ) : effectiveTab === "news" ? (
         <AnnouncementPanel />
@@ -299,8 +318,192 @@ function Dashboard({ go, fullAccess }: { go: Go; fullAccess: boolean }) {
         <FeedbackPanel />
       ) : effectiveTab === "ip" ? (
         <IpBanPanel />
+      ) : effectiveTab === "managers" ? (
+        <ManagersPanel fullAccess={fullAccess} perms={perms} />
       ) : (
         <MaintenancePanel />
+      )}
+    </>
+  );
+}
+
+type ManagerItem = { userId: string; username: string; displayName: string; permissions: AdminPerm[]; appointedBy: string; createdAt: string };
+
+/** 機能のチェック欄。allowed に入っている機能だけ出す */
+function PermChecks({ value, onChange, allowed }: { value: AdminPerm[]; onChange: (next: AdminPerm[]) => void; allowed: AdminPerm[] }) {
+  return (
+    <div className="admin-perms">
+      {PERM_OPTIONS.filter((o) => allowed.includes(o.key)).map((o) => (
+        <label key={o.key} className="admin-check">
+          <input
+            type="checkbox"
+            checked={value.includes(o.key)}
+            onChange={(e) => onChange(e.target.checked ? [...value, o.key] : value.filter((k) => k !== o.key))}
+          />
+          <span>{o.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** 管理人の任命・権限。フル管理者は全部、管理人は「管理人を追加する」を持つ人だけ追加できる。一斉ログアウトは logout_all の人 */
+function ManagersPanel({ fullAccess, perms }: { fullAccess: boolean; perms: AdminPerm[] }) {
+  const [list, setList] = useState<ManagerItem[] | null>(null);
+  const [username, setUsername] = useState("");
+  const [newPerms, setNewPerms] = useState<AdminPerm[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, AdminPerm[]>>({});
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+
+  const canAppoint = fullAccess || perms.includes("appoint");
+  const canLogoutAll = perms.includes("logout_all");
+  // 渡せる機能。フル管理者は全部、管理人は自分が持っている機能だけ
+  const grantable: AdminPerm[] = fullAccess ? PERM_OPTIONS.map((o) => o.key) : perms;
+
+  const load = () => {
+    if (!canAppoint) return;
+    adminApi<ManagerItem[]>("/api/admin/managers")
+      .then(setList)
+      .catch((err) => setError(msg(err)));
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const run = async (task: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    setStatus("");
+    setError("");
+    try {
+      await task();
+      setStatus(done);
+      load();
+    } catch (err) {
+      setError(msg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    const name = username.trim().toLowerCase();
+    if (!name) return;
+    void run(async () => {
+      await adminApi("/api/admin/managers", post({ username: name, permissions: newPerms }));
+      setUsername("");
+      setNewPerms([]);
+    }, "管理人に任命しました。");
+  };
+
+  const savePerms = (m: ManagerItem) => {
+    const next = drafts[m.userId] ?? m.permissions;
+    void run(
+      () => adminApi(`/api/admin/managers/${m.userId}`, { method: "PATCH", body: JSON.stringify({ permissions: next }) }),
+      `${m.displayName} さんの権限を保存しました。`
+    );
+  };
+
+  const remove = (m: ManagerItem) => {
+    if (!window.confirm(`${m.displayName}（@${m.username}）の管理人を取り消しますか？`)) return;
+    void run(() => adminApi(`/api/admin/managers/${m.userId}`, delete_()), "管理人を取り消しました。");
+  };
+
+  const logoutOwners = () => {
+    if (!window.confirm("パスワードでログインしている管理者を全員ログアウトさせます（管理人は対象外）。よろしいですか？\n（あなたのログインは残ります）")) return;
+    void run(() => adminApi("/api/admin/logout-owners", post()), "パスワードでログインした管理者を強制ログアウトしました。");
+  };
+
+  const logoutAll = () => {
+    if (!window.confirm("今ログインしている管理者（管理人を含む）を全員ログアウトさせます。よろしいですか？\n（あなたのログインは残ります）")) return;
+    void run(() => adminApi("/api/admin/logout-all", post()), "管理者を一斉ログアウトしました。");
+  };
+
+  return (
+    <>
+      {error && <p className="notice error">{error}</p>}
+      {status && <p className="admin-status">{status}</p>}
+
+      {fullAccess && (
+        <section className="admin-card">
+          <h3 className="admin-section-title">パスワードでログインした管理者を強制ログアウト</h3>
+          <p className="muted small">パスワードで入っている管理者を全員ログアウトさせます。管理人は対象外です。あなたのログインは残ります。</p>
+          <button className="btn-danger" disabled={busy} onClick={logoutOwners}>
+            強制ログアウト
+          </button>
+        </section>
+      )}
+
+      {canLogoutAll && (
+        <section className="admin-card">
+          <h3 className="admin-section-title">管理者を一斉ログアウト</h3>
+          <p className="muted small">今ログインしている管理者（管理人・管理者パスワードの人）を全員ログアウトさせます。あなたのログインは残ります。</p>
+          <button className="btn-danger" disabled={busy} onClick={logoutAll}>
+            一斉ログアウト
+          </button>
+        </section>
+      )}
+
+      {canAppoint && (
+        <>
+          <section className="admin-card">
+            <h3 className="admin-section-title">管理人を追加</h3>
+            <p className="muted small">
+              {fullAccess ? "ユーザー名で選んで、使える機能を決めます。" : "自分が持っている機能の中から、渡す機能を選べます。"}
+              チャットの閲覧・メッセージ削除は、管理人には渡せません（フル管理者だけ）。
+            </p>
+            <form className="admin-inline" onSubmit={add}>
+              <input className="auth-input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="ユーザー名" autoCapitalize="none" />
+              <button className="btn-primary" disabled={busy || !username.trim()}>
+                追加
+              </button>
+            </form>
+            <PermChecks value={newPerms} onChange={setNewPerms} allowed={grantable} />
+          </section>
+
+          <section className="admin-card">
+            <h3 className="admin-section-title">管理人（{list?.length ?? 0}人）</h3>
+            {!list ? (
+              <p className="muted small">読み込み中…</p>
+            ) : list.length === 0 ? (
+              <p className="muted small">管理人はいません。</p>
+            ) : (
+              <ul className="admin-list">
+                {list.map((m) => {
+                  const draft = drafts[m.userId] ?? m.permissions;
+                  return (
+                    <li key={m.userId} className="admin-manager">
+                      <div className="admin-row-text">
+                        <strong>{m.displayName}</strong>
+                        <small>
+                          @{m.username} ・ 任命: {m.appointedBy}
+                        </small>
+                      </div>
+                      {fullAccess ? (
+                        <>
+                          <PermChecks value={draft} onChange={(next) => setDrafts((d) => ({ ...d, [m.userId]: next }))} allowed={PERM_OPTIONS.map((o) => o.key)} />
+                          <div className="admin-inline">
+                            <button className="btn-primary" disabled={busy} onClick={() => savePerms(m)}>
+                              権限を保存
+                            </button>
+                            <button className="btn-danger" disabled={busy} onClick={() => remove(m)}>
+                              取り消す
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="muted small">{m.permissions.map(permLabel).join("、") || "使える機能はありません"}</p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </>
       )}
     </>
   );
@@ -549,7 +752,7 @@ function ChatsList({ go }: { go: Go }) {
   );
 }
 
-function UserPage({ id, go, fullAccess }: { id: string; go: Go; fullAccess: boolean }) {
+function UserPage({ id, go, fullAccess, perms }: { id: string; go: Go; fullAccess: boolean; perms: AdminPerm[] }) {
   const [user, setUser] = useState<UserDetail | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -636,25 +839,27 @@ function UserPage({ id, go, fullAccess }: { id: string; go: Go; fullAccess: bool
         </dl>
       </section>
 
-      <AvatarPanel user={user} onChanged={(message) => changed(message, true)} onError={setStatus} />
+      {perms.includes("profile") && <AvatarPanel user={user} onChanged={(message) => changed(message, true)} onError={setStatus} />}
 
-      <BanPanel user={user} onChanged={changed} onError={setStatus} />
+      {perms.includes("ban") && <BanPanel user={user} onChanged={changed} onError={setStatus} />}
 
-      <IpPanel user={user} onChanged={changed} onError={setStatus} />
+      {perms.includes("ban") && <IpPanel user={user} onChanged={changed} onError={setStatus} />}
 
-      <PasswordPanel user={user} onChanged={changed} onError={setStatus} />
+      {perms.includes("profile") && <PasswordPanel user={user} onChanged={changed} onError={setStatus} />}
 
       {/* 友だちの追加は通常管理者も可能（操作のみ）。一覧・関係の閲覧はフルアクセス時のみ */}
-      <section className="admin-card">
-        <h3 className="admin-section-title">友だちを追加</h3>
-        <p className="muted small">管理者は、相手の承認なしで誰とでも友だちにできます。</p>
-        <form className="admin-inline" onSubmit={addFriend}>
-          <input className="auth-input" value={friendName} onChange={(e) => setFriendName(e.target.value)} placeholder="ユーザー名" autoCapitalize="none" />
-          <button className="btn-primary" disabled={!friendName.trim()}>
-            追加
-          </button>
-        </form>
-      </section>
+      {perms.includes("profile") && (
+        <section className="admin-card">
+          <h3 className="admin-section-title">友だちを追加</h3>
+          <p className="muted small">管理者は、相手の承認なしで誰とでも友だちにできます。</p>
+          <form className="admin-inline" onSubmit={addFriend}>
+            <input className="auth-input" value={friendName} onChange={(e) => setFriendName(e.target.value)} placeholder="ユーザー名" autoCapitalize="none" />
+            <button className="btn-primary" disabled={!friendName.trim()}>
+              追加
+            </button>
+          </form>
+        </section>
+      )}
 
       {fullAccess && (
         <>
