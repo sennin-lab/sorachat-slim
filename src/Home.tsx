@@ -293,6 +293,7 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
             <FriendsTab
               me={me}
               onOpenMe={() => setShowProfile(true)}
+              onOpenMemo={() => setShowMemo(true)}
               onOpenUser={(id) => navigate(`/profile/${id}`)}
               version={friendsVersion}
               onAdd={() => setShowAdd(true)}
@@ -341,15 +342,6 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
                     掲示板
                     <Icon name="chevron" size={18} className="chev" />
                   </button>
-                </li>
-                <li>
-                  <button onClick={() => setShowMemo(true)}>
-                      <span className="option-icon">
-                        <Icon name="edit" size={20} />
-                      </span>
-                      メモ
-                      <Icon name="chevron" size={18} className="chev" />
-                    </button>
                 </li>
                 <li>
                   <button onClick={() => setShowYouTube(true)}>

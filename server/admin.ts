@@ -7,6 +7,7 @@ import { disconnectUser } from "./hub.js";
 import { forgetAvatarPath, isAllowedImage, readImage, removeImage, saveImage, upload } from "./media.js";
 import { sb } from "./supabase.js";
 import { decryptText, encryptText } from "./crypto.js";
+import { normalizeForSearch, snippetOf } from "./messageSearch.js";
 import { broadcastList, broadcastToConversation, UUID } from "./messages.js";
 import { sendAnnouncement, TEAM_ID } from "./team.js";
 import { getMaintenanceSettings, updateMaintenanceSettings } from "./maintenance.js";
@@ -827,6 +828,87 @@ admin.delete("/admin/messages/:id", requireFullAccess, async (req, res) => {
   res.json({ ok: true });
 });
 
+// ---- チャット履歴のキーワード検索（フルアクセス必須）----
+// 本文は暗号化して保存しているので、SQLでは探せない。新しいものから順に読んで復号し、一致したものを返す。
+// 1回の検索で読む件数には上限がある。上限に当たったら nextBefore を渡して続きから探す（null なら最後まで読んだ）
+const SEARCH_PAGE = 1000;
+const SEARCH_SCAN_MAX = 20000;
+const SEARCH_HITS = 30;
+
+admin.get("/admin/messages/search", requireFullAccess, async (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  if (!q || q.length > 100) {
+    res.status(400).json({ error: "キーワードは1〜100文字で入れてください。" });
+    return;
+  }
+  const needle = normalizeForSearch(q);
+  const conversationId = typeof req.query.conversationId === "string" && req.query.conversationId ? req.query.conversationId : null;
+  if (conversationId !== null && !UUID.test(conversationId)) {
+    res.status(400).json({ error: "チャットの指定が正しくありません。" });
+    return;
+  }
+  const beforeRaw = typeof req.query.before === "string" ? req.query.before : null;
+  const before = beforeRaw ? new Date(beforeRaw) : null;
+  if (before && Number.isNaN(before.getTime())) {
+    res.status(400).json({ error: "日時の指定が正しくありません。" });
+    return;
+  }
+
+  const found: { id: string; conversation_id: string; sender_id: string; created_at: string; snippet: string }[] = [];
+  let scanned = 0;
+  let nextBefore: string | null = null;
+  let cursor: string | null = before ? before.toISOString() : null;
+  scan: while (true) {
+    let query = sb
+      .from("sc_messages")
+      .select("id, conversation_id, sender_id, body, created_at")
+      .eq("kind", "text")
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .limit(SEARCH_PAGE);
+    if (conversationId) query = query.eq("conversation_id", conversationId);
+    if (cursor) query = query.lt("created_at", cursor);
+    const { data, error } = await query;
+    if (error) throw error;
+    const rows = (data ?? []) as { id: string; conversation_id: string; sender_id: string; body: string | null; created_at: string }[];
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      scanned++;
+      const snippet = snippetOf(row.body === null ? null : decryptText(row.body), needle);
+      if (snippet !== null) found.push({ id: row.id, conversation_id: row.conversation_id, sender_id: row.sender_id, created_at: row.created_at, snippet });
+      if (found.length >= SEARCH_HITS || scanned >= SEARCH_SCAN_MAX) {
+        // 続きは、ここで止めた行より前から
+        nextBefore = row.created_at;
+        break scan;
+      }
+    }
+    if (rows.length < SEARCH_PAGE) break;
+    cursor = rows[rows.length - 1].created_at;
+  }
+
+  const convs = await loadSummaries([...new Set(found.map((f) => f.conversation_id))]);
+  const convName = new Map(convs.map((c) => [c.id, c.name]));
+  const senderIds = [...new Set(found.map((f) => f.sender_id))];
+  const names = new Map<string, string>();
+  if (senderIds.length) {
+    const { data: users, error: usersError } = await sb.from("sc_users").select("id, display_name").in("id", senderIds);
+    if (usersError) throw usersError;
+    for (const u of (users ?? []) as { id: string; display_name: string }[]) names.set(u.id, u.display_name);
+  }
+  res.set("Cache-Control", "no-store").json({
+    hits: found.map((f) => ({
+      id: f.id,
+      conversationId: f.conversation_id,
+      conversationName: convName.get(f.conversation_id) ?? "（一覧にないチャット）",
+      senderName: names.get(f.sender_id) ?? "不明",
+      createdAt: f.created_at,
+      snippet: f.snippet
+    })),
+    nextBefore,
+    scanned
+  });
+});
+
 // ---- お知らせ（開発チームから全ユーザーへ）----
 const announceSchema = z.object({ body: z.string().trim().min(1).max(1000) });
 
@@ -879,6 +961,8 @@ async function summarize(rows: ConvRow[]) {
   if (error) throw error;
   const byConv = new Map<string, { id: string; username: string; displayName: string; role: string }[]>();
   for (const row of (data ?? []) as any[]) {
+    // 退会などで相手のユーザーが無いときは、その人を一覧から外す（落ちないように）
+    if (!row.sc_users) continue;
     const list = byConv.get(row.conversation_id) ?? [];
     list.push({ id: row.sc_users.id, username: row.sc_users.username, displayName: row.sc_users.display_name, role: row.role });
     byConv.set(row.conversation_id, list);
@@ -898,12 +982,37 @@ async function summarize(rows: ConvRow[]) {
   });
 }
 
-admin.get("/admin/conversations", requireFullAccess, async (_req, res) => {
-  const { data, error } = await sb
-    .from("sc_conversations")
-    .select(CONV_COLUMNS)
-    .order("last_message_at", { ascending: false })
-    .limit(100);
+// 管理画面に出す表示。文章・システム文は本文、投票は質問文、それ以外（画像・スタンプ・通話など）は種類名だけ
+// （画像のパスや通話・スタンプの ID はそのまま出さない）
+const KIND_LABEL: Record<string, string> = { image: "画像", stamp: "スタンプ", call: "通話", game: "ミニゲーム", contact: "連絡先", poll: "投票" };
+function displayOf(kind: string, rawBody: string | null): { body: string | null; label: string | null } {
+  if (kind === "text" || kind === "system") return { body: rawBody === null ? null : decryptText(rawBody), label: null };
+  if (kind === "poll") {
+    let question: string | null = null;
+    try {
+      const data = JSON.parse(rawBody === null ? "null" : decryptText(rawBody)) as { question?: unknown } | null;
+      if (data && typeof data.question === "string") question = data.question;
+    } catch {
+      question = null;
+    }
+    return { body: question, label: KIND_LABEL.poll };
+  }
+  return { body: null, label: KIND_LABEL[kind] ?? kind };
+}
+
+// チャット一覧は新しい順に100件ずつ。続きは before（最後の時刻）で取る
+admin.get("/admin/conversations", requireFullAccess, async (req, res) => {
+  const beforeRaw = typeof req.query.before === "string" ? req.query.before : null;
+  let query = sb.from("sc_conversations").select(CONV_COLUMNS).order("last_message_at", { ascending: false }).limit(100);
+  if (beforeRaw) {
+    const before = new Date(beforeRaw);
+    if (Number.isNaN(before.getTime())) {
+      res.status(400).json({ error: "日時の指定が正しくありません。" });
+      return;
+    }
+    query = query.lt("last_message_at", before.toISOString());
+  }
+  const { data, error } = await query;
   if (error) throw error;
   res.json(await summarize((data ?? []) as ConvRow[]));
 });
@@ -948,12 +1057,14 @@ admin.get("/admin/conversations/:id/messages", requireFullAccess, async (req, re
   res.json(
     rows.map((r) => {
       const deleted = r.deleted_at !== null;
+      const shown = deleted ? { body: null, label: null } : displayOf(r.kind, r.body);
       return {
         id: r.id,
         senderId: r.sender_id,
         senderName: names.get(r.sender_id) ?? "不明",
         kind: r.kind,
-        body: deleted ? null : decryptText(r.body),
+        body: shown.body,
+        label: shown.label,
         deleted,
         edited: r.edited_at !== null,
         forwarded: r.forwarded,

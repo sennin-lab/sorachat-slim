@@ -33,12 +33,14 @@ type UserDetail = UserSummary & {
 type AdminMessage = {
   id: string;
   senderName: string;
-  kind: "text" | "contact";
+  kind: string;
   body: string | null;
+  label: string | null;
   deleted: boolean;
   edited: boolean;
   createdAt: string;
 };
+type SearchHit = { id: string; conversationId: string; conversationName: string; senderName: string; createdAt: string; snippet: string };
 type Unit = "minutes" | "hours" | "days";
 
 // 管理人に渡せる機能（フル管理者が選ぶ）。チャットの閲覧・メッセージ削除は暗号鍵が要るので、ここには出さない
@@ -699,21 +701,175 @@ function UsersList({ go }: { go: Go }) {
   );
 }
 
+/** メッセージのキーワード検索。conversationId があれば、そのチャットの中だけを探す */
+function MessageSearch({ conversationId, onOpen }: { conversationId?: string; onOpen: (hit: SearchHit) => boolean }) {
+  const [input, setInput] = useState("");
+  const [query, setQuery] = useState(""); // 今の結果の検索語（「さらに」を押しても同じ語で続ける）
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [nextBefore, setNextBefore] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+
+  const fetchPage = (q: string, before: string | null) => {
+    const params = new URLSearchParams({ q });
+    if (conversationId) params.set("conversationId", conversationId);
+    if (before) params.set("before", before);
+    return adminApi<{ hits: SearchHit[]; nextBefore: string | null }>(`/api/admin/messages/search?${params.toString()}`);
+  };
+
+  const search = async (event?: FormEvent) => {
+    event?.preventDefault();
+    const q = input.trim();
+    if (!q) return;
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      const res = await fetchPage(q, null);
+      setQuery(q);
+      setHits(res.hits);
+      setNextBefore(res.nextBefore);
+    } catch (err) {
+      setError(msg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const more = async () => {
+    if (!nextBefore || !query) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetchPage(query, nextBefore);
+      setHits((current) => [...(current ?? []), ...res.hits]);
+      setNextBefore(res.nextBefore);
+    } catch (err) {
+      setError(msg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clear = () => {
+    setInput("");
+    setQuery("");
+    setHits(null);
+    setNextBefore(null);
+    setError("");
+    setNote("");
+  };
+
+  return (
+    <section className="admin-card admin-search-panel">
+      <form className="admin-inline" onSubmit={(e) => void search(e)}>
+        <input
+          className="admin-search"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder={conversationId ? "このチャットのメッセージを検索" : "全チャットのメッセージをキーワードで検索"}
+          maxLength={100}
+        />
+        <button className="btn-primary" disabled={busy || !input.trim()}>
+          検索
+        </button>
+        {hits !== null && (
+          <button type="button" className="btn-secondary" onClick={clear}>
+            クリア
+          </button>
+        )}
+      </form>
+      {error && <p className="notice error">{error}</p>}
+      {note && <p className="notice">{note}</p>}
+      {hits !== null && (
+        <>
+          <p className="muted small">
+            「{query}」の検索結果 {hits.length}件{nextBefore ? "（続きがあります）" : ""}
+          </p>
+          {hits.length === 0 && !nextBefore && <p className="muted small">一致するメッセージはありませんでした。</p>}
+          {hits.length > 0 && (
+            <ul className="admin-list">
+              {hits.map((h) => (
+                <li key={h.id}>
+                  <button
+                    className="admin-row"
+                    onClick={() => {
+                      if (!onOpen(h)) setNote("そのメッセージはまだ画面に読み込んでいません。「以前のメッセージを表示」で読み込んでから開いてください。");
+                    }}
+                  >
+                    <span className="admin-row-text">
+                      <strong>{h.snippet}</strong>
+                      <small>
+                        {h.conversationName} ・ {h.senderName} ・ {fmt(h.createdAt)}
+                      </small>
+                    </span>
+                    <span className="admin-chevron" aria-hidden="true">
+                      ›
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {nextBefore && (
+            <button className="btn-secondary" disabled={busy} onClick={() => void more()}>
+              {busy ? "検索中…" : "さらに古いメッセージを検索"}
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function ChatsList({ go }: { go: Go }) {
   const [q, setQ] = useState("");
   const [chats, setChats] = useState<ConvSummary[] | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     adminApi<ConvSummary[]>("/api/admin/conversations")
-      .then(setChats)
+      .then((list) => {
+        setChats(list);
+        setHasMore(list.length === 100);
+      })
       .catch((err) => setError(msg(err)));
   }, []);
 
-  const shown = (chats ?? []).filter((c) => c.name.toLowerCase().includes(q.trim().toLowerCase()));
+  // 新しい順に100件ずつ読む。続きは最後のチャットの時刻より前から
+  const loadMore = async () => {
+    const last = chats?.[chats.length - 1];
+    if (!last) return;
+    setLoadingMore(true);
+    try {
+      const list = await adminApi<ConvSummary[]>(`/api/admin/conversations?before=${encodeURIComponent(last.lastMessageAt)}`);
+      setChats((current) => [...(current ?? []), ...list]);
+      setHasMore(list.length === 100);
+    } catch (err) {
+      setError(msg(err));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  // チャット名・メンバー名で絞り込む（読み込み済みの中から）。メッセージの中身は上の検索で探す
+  const needle = q.trim().toLowerCase();
+  const shown = (chats ?? []).filter(
+    (c) =>
+      !needle ||
+      c.name.toLowerCase().includes(needle) ||
+      c.members.some((m) => m.displayName.toLowerCase().includes(needle) || m.username.toLowerCase().includes(needle))
+  );
 
   return (
     <section className="admin-stack">
+      <MessageSearch onOpen={(hit) => {
+        go(`/admin/chats/${hit.conversationId}`);
+        return true;
+      }} />
       <div className="admin-search-wrap">
         <input className="admin-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="チャット名・メンバー名で絞り込み" />
       </div>
@@ -747,6 +903,11 @@ function ChatsList({ go }: { go: Go }) {
             </li>
           ))}
         </ul>
+      )}
+      {hasMore && (
+        <button className="btn-secondary" disabled={loadingMore} onClick={() => void loadMore()}>
+          {loadingMore ? "読み込み中…" : "古いチャットを表示"}
+        </button>
       )}
     </section>
   );
@@ -1393,6 +1554,16 @@ function ChatPage({ id, go }: { id: string; go: Go }) {
         </div>
       </section>
 
+      <MessageSearch
+        conversationId={id}
+        onOpen={(hit) => {
+          const el = document.getElementById(`admin-msg-${hit.id}`);
+          if (!el) return false;
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          return true;
+        }}
+      />
+
       <div className="admin-msgs">
         {hasOlder && (
           <button className="btn-secondary" disabled={loadingOlder} onClick={() => void loadOlder()}>
@@ -1401,7 +1572,7 @@ function ChatPage({ id, go }: { id: string; go: Go }) {
         )}
         {messages.length === 0 && <p className="muted small">メッセージはまだありません。</p>}
         {messages.map((m) => (
-          <div key={m.id} className="admin-msg">
+          <div key={m.id} id={`admin-msg-${m.id}`} className="admin-msg">
             <div className="admin-msg-head">
               <strong>{m.senderName}</strong>
               <time>{fmt(m.createdAt)}</time>
@@ -1412,10 +1583,12 @@ function ChatPage({ id, go }: { id: string; go: Go }) {
             </div>
             {m.deleted ? (
               <p className="deleted">送信を取り消しました</p>
-            ) : m.kind === "contact" ? (
-              <p className="muted">（連絡先）</p>
-            ) : (
+            ) : m.kind === "text" || m.kind === "system" ? (
               <p>{m.body}</p>
+            ) : m.kind === "poll" ? (
+              <p className="muted">投票：{m.body ?? ""}</p>
+            ) : (
+              <p className="muted">（{m.label ?? m.kind}）</p>
             )}
           </div>
         ))}

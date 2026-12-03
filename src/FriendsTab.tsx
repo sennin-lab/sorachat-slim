@@ -14,12 +14,14 @@ type Requests = { incoming: Friend[]; outgoing: Friend[] };
 export function FriendsTab({
   me,
   onOpenMe,
+  onOpenMemo,
   onOpenUser,
   onAdd,
   version = 0
 }: {
   me: Me;
   onOpenMe: () => void;
+  onOpenMemo: () => void;
   onOpenUser: (id: string) => void;
   onAdd: () => void;
   version?: number;
@@ -116,6 +118,18 @@ export function FriendsTab({
             <span className="row-text">
               <strong>{me.displayName}</strong>
               <small>{me.bio || "ステータスメッセージを設定しよう"}</small>
+            </span>
+          </button>
+        </li>
+        {/* メモ：自分だけのトーク。メッセージのように書ける */}
+        <li className="user-li" style={{ "--i": 1 } as CSSProperties}>
+          <button className="user-row" onClick={onOpenMemo}>
+            <span className="memo-row-icon" aria-hidden="true">
+              <Icon name="edit" size={22} />
+            </span>
+            <span className="row-text">
+              <strong>メモ</strong>
+              <small>自分だけが見られるトーク</small>
             </span>
           </button>
         </li>
