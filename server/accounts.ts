@@ -293,6 +293,24 @@ accounts.get("/auth/options", (_req, res) => {
   res.json({ sennin: Boolean(clientId && authorizationUrl && tokenUrl && redirectUri) });
 });
 
+// トークン交換の失敗理由を、利用者（と開発者）が直せる言葉にする
+function senninTokenHint(code: string): string {
+  switch (code) {
+    case "invalid_grant":
+      return "認可コードが期限切れ・使用済み、またはredirect_uriが一致しません";
+    case "invalid_client":
+      return "クライアントIDまたはシークレットが違います";
+    case "unauthorized_client":
+      return "このクライアントはこの操作を許可されていません";
+    case "invalid_request":
+      return "リクエストの内容が不正です（PKCEなど）";
+    case "temporarily_unavailable":
+      return "仙人アカウント側が混み合っています。少し待ってください";
+    default:
+      return code;
+  }
+}
+
 // 認可コードをトークンに交換する（ログインと連携で共通）
 async function exchangeSenninCode(code: string, verifier: string) {
   const headers: Record<string, string> = {
@@ -315,7 +333,11 @@ async function exchangeSenninCode(code: string, verifier: string) {
   });
   const tokenData: any = await tokenResponse.json().catch(() => ({}));
   if (!tokenResponse.ok || typeof tokenData.access_token !== "string") {
-    throw new Error("トークンを取得できませんでした。");
+    // 失敗の理由を、サーバーのログと画面の両方に出す（シークレットやコードは出さない）
+    const code = typeof tokenData.error === "string" ? tokenData.error : `HTTP ${tokenResponse.status}`;
+    const description = typeof tokenData.error_description === "string" ? tokenData.error_description : "";
+    console.error(`[sennin] トークン交換に失敗しました: status=${tokenResponse.status} error=${code} ${description}`);
+    throw new SenninError(`トークンを取得できませんでした（${senninTokenHint(code)}）。`);
   }
   return tokenData as { access_token: string; refresh_token?: unknown };
 }
