@@ -278,14 +278,29 @@ export function ChatView({
     }
   };
 
-  // 最新の50件を読み込む。キャッシュ済みの古いメッセージは消さずに残す
+  // 手元に保存済みのメッセージがあれば、その続き（新しい分）だけを取る。無ければ最新50件を取る。
+  // 転送量を抑えるため、保存済みの分は再度ダウンロードしない。
   const load = async () => {
     try {
-      const list = await api<Message[]>(`/api/dm/${conversationId}/messages`);
-      if (list.length < PAGE_SIZE) setHasOlder(false);
       const confirmed = messagesRef.current.filter((m) => !m.status);
       const pending = messagesRef.current.filter((m) => m.status);
-      commit([...mergeById(confirmed, list), ...pending]);
+      const newest = confirmed[confirmed.length - 1]?.createdAt;
+      if (newest) {
+        const fresh = await api<Message[]>(`/api/dm/${conversationId}/messages?after=${encodeURIComponent(newest)}`);
+        if (fresh.length < PAGE_SIZE) {
+          // 続きが少ないときは、差分だけを足して終わる（古い分の「もっと見る」の状態は変えない）
+          commit([...mergeById(confirmed, fresh), ...pending]);
+        } else {
+          // 続きが多すぎて間が空いているかもしれないので、最新50件を取り直す
+          const latest = await api<Message[]>(`/api/dm/${conversationId}/messages`);
+          if (latest.length < PAGE_SIZE) setHasOlder(false);
+          commit([...mergeById(confirmed, latest), ...pending]);
+        }
+      } else {
+        const list = await api<Message[]>(`/api/dm/${conversationId}/messages`);
+        if (list.length < PAGE_SIZE) setHasOlder(false);
+        commit([...mergeById(confirmed, list), ...pending]);
+      }
       setError("");
     } catch (err) {
       // 読み込みに失敗したら、空の画面のまま黙らず理由を表示する

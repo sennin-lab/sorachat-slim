@@ -438,7 +438,8 @@ accounts.get("/users/:id/avatar", requireAuth, async (req, res) => {
   }
   // 版（?v=）が今の画像と同じなら、URL が変わらない限りブラウザに保存させる（同じ版はもう取りに来ない）
   const versioned = typeof req.query.v === "string" && req.query.v === avatarVersionOf(avatarPath);
-  const cacheControl = versioned ? "private, max-age=31536000, immutable" : "private, no-cache";
+  // 版付きは CDN にも保存できる（公開。最初の取得は認証で確認済み。画像を変えると版が変わり URL も変わる）
+  const cacheControl = versioned ? "public, max-age=31536000, immutable" : "private, no-cache";
   const image = await readImage(avatarPath);
   if (!image) {
     res.setHeader("cache-control", "no-store");

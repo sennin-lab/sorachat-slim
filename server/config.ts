@@ -66,6 +66,9 @@ export const config = {
   // アイコン画像の保存先（Turso）
   tursoUrl: need("TURSO_DATABASE_URL"),
   tursoAuthToken: need("TURSO_AUTH_TOKEN"),
+  // Cloudflare のキャッシュ削除（取り消し・期限切れの画像を、CDN からも消すため）。空なら何もしない
+  cloudflareZoneId: env("CLOUDFLARE_ZONE_ID"),
+  cloudflareApiToken: env("CLOUDFLARE_API_TOKEN"),
   sennin: {
     clientId: env("SENNIN_CLIENT_ID"),
     clientSecret: env("SENNIN_CLIENT_SECRET"),

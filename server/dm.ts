@@ -6,6 +6,7 @@ import { friendIdsOf, friendshipOf } from "./friends.js";
 import { avatarVersionOf } from "./avatarVersion.js";
 import { decryptText, encryptText } from "./crypto.js";
 import { IMAGE_RETENTION_MS, imageExtension, isAllowedImage, readImage, removeImage, saveImage, upload } from "./media.js";
+import { messageImagePaths, purgeCdnPaths } from "./cdn.js";
 import {
   COLUMNS,
   UUID,
@@ -388,7 +389,7 @@ dm.get("/dm/:id/avatar", async (req, res) => {
     return;
   }
   res.setHeader("content-type", image.type);
-  res.setHeader("cache-control", versioned ? "private, max-age=31536000, immutable" : "private, no-cache");
+  res.setHeader("cache-control", versioned ? "public, max-age=31536000, immutable" : "private, no-cache");
   res.send(image.buffer);
 });
 
@@ -687,7 +688,10 @@ dm.get("/dm/messages/:messageId/image", async (req, res) => {
     return;
   }
   res.setHeader("Content-Type", image.type);
-  res.setHeader("Cache-Control", "private, max-age=3600");
+  // 公開キャッシュ（Cloudflare に保存させるため）。期限は「送った日から3日」の残り時間まで。
+  // 3日たつと画像は消えるので、CDN の保存もその時間で切れる。取り消し・期限切れのときは purgeCdnPaths で即時に消す
+  const remainingSeconds = Math.max(60, Math.floor((Date.parse(msg.created_at) + IMAGE_RETENTION_MS - Date.now()) / 1000));
+  res.setHeader("Cache-Control", `public, max-age=${remainingSeconds}`);
   res.setHeader("X-Content-Type-Options", "nosniff");
   if (req.query.download === "1") {
     res.setHeader("Content-Disposition", `attachment; filename="sorachat-${messageId.slice(0, 8)}.${imageExtension(image.type)}"`);
@@ -828,7 +832,10 @@ dm.delete("/dm/messages/:messageId", async (req, res) => {
     .eq("id", messageId);
   if (error) throw error;
   // 取り消した画像は、その場で保存先（Turso）から消す
-  if (msg.kind === "image" && msg.body) await removeImage(decryptText(msg.body));
+  if (msg.kind === "image" && msg.body) {
+    await removeImage(decryptText(msg.body));
+    await purgeCdnPaths(messageImagePaths(messageId));
+  }
   await sb.from("sc_reactions").delete().eq("message_id", messageId);
   await sb
     .from("sc_conversations")

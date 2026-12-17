@@ -2,6 +2,7 @@ import { decryptText } from "./crypto.js";
 import { broadcastToConversation } from "./messages.js";
 import { IMAGE_RETENTION_MS, deleteBlobOrThrow } from "./media.js";
 import { sb } from "./supabase.js";
+import { messageImagePaths, purgeCdnPaths } from "./cdn.js";
 
 // 送った日から3日たった画像を、保存先（Turso）と、メッセージの行から完全に消す。
 // Turso の削除に失敗した行は残し、次の回にやり直す（消し忘れを作らないため）
@@ -41,6 +42,7 @@ export async function sweepExpiredImages(): Promise<number> {
           continue;
         }
         removed++;
+        await purgeCdnPaths(messageImagePaths(row.id));
         await broadcastToConversation(row.conversation_id, { type: "message_deleted", conversationId: row.conversation_id, id: row.id });
       }
     }

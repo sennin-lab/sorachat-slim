@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { trackKeyboard } from "./keyboard";
 import "./styles.css";
+import "./motion.css";
 import { applyAppIcon } from "./iconPrefs";
 
 applyAppIcon();

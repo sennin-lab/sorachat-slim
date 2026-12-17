@@ -1,0 +1,52 @@
+/* 動きの追加（既存の styles.css の後に読み込む）。
+   端末の「視差効果を減らす」設定が ON のときは、動きを止める。 */
+
+/* ボタン：押したときに少し沈む（触った感触が分かるように） */
+.btn-primary,
+.btn-secondary,
+.btn-danger,
+.btn-small {
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, filter 0.2s ease;
+}
+.btn-primary:active,
+.btn-secondary:active,
+.btn-danger:active,
+.btn-small:active {
+  transform: scale(0.95);
+}
+
+/* 一覧の行：押したときに色味が少し沈む */
+.user-row,
+.page-row {
+  transition: background-color 0.2s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.user-row:active,
+.page-row:active {
+  transform: scale(0.985);
+}
+
+/* シートは少しだけ弾んで上がる */
+.sheet {
+  animation-timing-function: cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+/* ボタンの押下の余韻に、ほんのり光る（ホバーできる端末のみ） */
+@media (hover: hover) {
+  .btn-primary:hover {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger,
+  .btn-small,
+  .user-row,
+  .page-row,
+  .sheet {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}

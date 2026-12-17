@@ -4,7 +4,9 @@ import { z } from "zod";
 import { config } from "./config.js";
 import { banOf, banOfUser, cookieBase, currentUserId, forgetBan, forgetSessionsOf, requireAuth, type BanInfo } from "./auth.js";
 import { disconnectUser } from "./hub.js";
-import { forgetAvatarPath, isAllowedImage, readImage, removeImage, saveImage, upload } from "./media.js";
+import { messageImagePaths, purgeCdnPaths } from "./cdn.js";
+import { avatarVersionOf } from "./avatarVersion.js";
+import { deleteBlobOrThrow, forgetAvatarPath, isAllowedImage, readImage, removeImage, saveImage, upload } from "./media.js";
 import { sb } from "./supabase.js";
 import { decryptText, encryptText } from "./crypto.js";
 import { normalizeForSearch, snippetOf } from "./messageSearch.js";
@@ -811,7 +813,7 @@ admin.delete("/admin/messages/:id", requireFullAccess, async (req, res) => {
   if (!id) return;
   const { data: msg, error: readError } = await sb
     .from("sc_messages")
-    .select("id, conversation_id, created_at")
+    .select("id, conversation_id, created_at, kind, body")
     .eq("id", id)
     .maybeSingle();
   if (readError) throw readError;
@@ -822,6 +824,10 @@ admin.delete("/admin/messages/:id", requireFullAccess, async (req, res) => {
   // 行を消す（リアクション・投票・ミニゲームなどは一緒に消える）
   const { error } = await sb.from("sc_messages").delete().eq("id", id);
   if (error) throw error;
+  if (msg.kind === "image" && msg.body) {
+    await removeImage(decryptText(msg.body as string));
+    await purgeCdnPaths(messageImagePaths(id));
+  }
   await refreshLastPreview(msg.conversation_id as string, msg.created_at as string);
   await broadcastToConversation(msg.conversation_id as string, { type: "message_removed", conversationId: msg.conversation_id, id });
   await broadcastList(msg.conversation_id as string);
@@ -1237,4 +1243,122 @@ admin.patch("/admin/feedback/:id", requirePerm("feedback"), async (req, res) => 
   const { error } = await sb.from("sc_feedback").update({ status }).eq("id", id);
   if (error) throw error;
   res.json({ ok: true });
+});
+
+// ---- アカウントの完全削除（フルアクセス必須・元に戻せません）----
+// 送ったメッセージ・画像（Turso の実体も）・友だち・投票・ノート・掲示板などを消す。
+// 画像の実体を消せなかったときは、ユーザーを消さずに止める（やり直せるように）。
+const purgeSchema = z.object({ confirm: z.string().trim().max(40) });
+
+admin.delete("/admin/users/:id/purge", requireFullAccess, async (req, res) => {
+  const id = idParam(req, res);
+  if (!id) return;
+  const { data: user, error: userError } = await sb
+    .from("sc_users")
+    .select("id, username, display_name, avatar_path")
+    .eq("id", id)
+    .maybeSingle();
+  if (userError) throw userError;
+  if (!user) {
+    res.status(404).json({ error: "ユーザーが見つかりません。" });
+    return;
+  }
+  // 誤操作を防ぐため、ユーザー名の入力を求める
+  const parsed = purgeSchema.safeParse(req.body);
+  if (!parsed.success || parsed.data.confirm !== user.username) {
+    res.status(400).json({ error: "確認のため、ユーザー名を正しく入力してください。" });
+    return;
+  }
+  // 管理人に任命されている人は、先に管理人から外してもらう
+  const { data: manager, error: managerError } = await sb.from("sc_admin_managers").select("user_id").eq("user_id", id).maybeSingle();
+  if (managerError) throw managerError;
+  if (manager) {
+    res.status(400).json({ error: "管理人に任命されている人は、先に管理人から外してから削除してください。" });
+    return;
+  }
+
+  // 送った画像メッセージの ID を集める（CDN のキャッシュを消すため）
+  async function imageMessageIds(userId: string): Promise<string[]> {
+    const ids: string[] = [];
+    const { data, error } = await sb.from("sc_messages").select("id").eq("sender_id", userId).eq("kind", "image");
+    if (error) throw error;
+    for (const row of (data ?? []) as { id: string }[]) ids.push(row.id);
+    return ids;
+  }
+
+  // 1. 送った画像の実体（Turso）を消す。1つでも失敗したら、ユーザーの行は残したまま止める
+  let removedImages = 0;
+  try {
+    let after: string | null = null;
+    for (;;) {
+      let query = sb.from("sc_messages").select("id, body").eq("sender_id", id).eq("kind", "image").order("id", { ascending: true }).limit(100);
+      if (after) query = query.gt("id", after);
+      const { data, error } = await query;
+      if (error) throw error;
+      const rows = (data ?? []) as { id: string; body: string | null }[];
+      if (!rows.length) break;
+      for (const row of rows) {
+        const path = decryptText(row.body);
+        if (path) {
+          await deleteBlobOrThrow(path);
+          removedImages++;
+        }
+      }
+      after = rows[rows.length - 1].id;
+    }
+    // アイコン画像
+    await removeImage(user.avatar_path ?? null);
+  } catch (error) {
+    console.error("アカウント削除: 画像の実体を消せませんでした", error);
+    res.status(500).json({ error: "画像を消せなかったため、削除を中止しました。少し待ってからもう一度試してください。" });
+    return;
+  }
+
+  // CDN（Cloudflare）に残っている画像も消す（送った画像・アイコン）
+  const imageIds = await imageMessageIds(id);
+  await purgeCdnPaths([
+    ...imageIds.flatMap((messageId) => messageImagePaths(messageId)),
+    ...(user.avatar_path ? [`/api/users/${id}/avatar?v=${avatarVersionOf(user.avatar_path)}`] : [])
+  ]);
+
+  // 2. このユーザーが最後に送ったトークは、一覧の文を残っているメッセージに直す（消えた人の文が残らないように）
+  const { data: touched, error: touchedError } = await sb.from("sc_conversations").select("id").eq("last_sender_id", id);
+  if (touchedError) throw touchedError;
+
+  // 3. ユーザーの行を消す。関連する行（セッション・メッセージ・友だち・メンバー等）は外部キーの「cascade」で一緒に消える
+  const { error: deleteError } = await sb.from("sc_users").delete().eq("id", id);
+  if (deleteError) throw deleteError;
+
+  for (const conversation of touched ?? []) {
+    const { data: latest, error: latestError } = await sb
+      .from("sc_messages")
+      .select("kind, body, sender_id, created_at")
+      .eq("conversation_id", conversation.id)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (latestError) {
+      console.error("アカウント削除: 一覧の文を直せませんでした", latestError);
+      continue;
+    }
+    if (!latest) {
+      await sb.from("sc_conversations").update({ last_sender_id: null, last_preview: null }).eq("id", conversation.id);
+      continue;
+    }
+    const text = latest.kind === "text" || latest.kind === "system" ? decryptText(latest.body) ?? "" : PREVIEW_LABEL[latest.kind] ?? "";
+    await sb
+      .from("sc_conversations")
+      .update({ last_message_at: latest.created_at, last_sender_id: latest.sender_id, last_preview: encryptText(text.slice(0, 80)) })
+      .eq("id", conversation.id);
+  }
+
+  // 4. メモリ上に残っている情報（BAN・ログイン・アイコン・接続）も消す
+  forgetBan(id);
+  forgetSessionsOf(id);
+  forgetAvatarPath(`user:${id}`);
+  disconnectUser(id);
+
+  console.warn(`[admin] アカウントを完全削除しました: ${user.username} (${id})`);
+  res.json({ ok: true, username: user.username, removedImages });
 });

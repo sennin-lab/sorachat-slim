@@ -1006,6 +1006,8 @@ function UserPage({ id, go, fullAccess, perms }: { id: string; go: Go; fullAcces
 
       {perms.includes("ban") && <IpPanel user={user} onChanged={changed} onError={setStatus} />}
 
+      {fullAccess && <PurgePanel user={user} onDone={() => go("/admin")} onError={setStatus} />}
+
       {perms.includes("profile") && <PasswordPanel user={user} onChanged={changed} onError={setStatus} />}
 
       {/* 友だちの追加は通常管理者も可能（操作のみ）。一覧・関係の閲覧はフルアクセス時のみ */}
@@ -1477,6 +1479,57 @@ function BanPanel({ user, onChanged, onError }: { user: UserDetail; onChanged: (
             解除する
           </button>
         )}
+      </div>
+    </section>
+  );
+}
+
+function PurgePanel({ user, onDone, onError }: { user: UserDetail; onDone: () => void; onError: (message: string) => void }) {
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ready = typed.trim() === user.username;
+
+  const purge = async () => {
+    if (!ready) return;
+    if (
+      !window.confirm(
+        `${user.displayName}（@${user.username}）を完全に削除します。\n送ったメッセージ・画像・友だち・投票・ノートなどがすべて消えて、元に戻せません。\n本当によろしいですか？`
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      await adminApi(`/api/admin/users/${user.id}/purge`, { method: "DELETE", body: JSON.stringify({ confirm: typed.trim() }) });
+      onDone();
+    } catch (err) {
+      onError(msg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="admin-card admin-danger-card">
+      <h3 className="admin-section-title">アカウントの完全削除</h3>
+      <p className="admin-warn">
+        このユーザーと、送ったメッセージ・画像・友だち関係・投票・ノートなどを完全に消します。元に戻せません。
+        一時的に止めたいだけなら、上の「利用停止（BAN）」を使ってください。
+      </p>
+      <label className="admin-field">
+        <span className="muted small">確認のため、ユーザー名（@{user.username}）を入力してください</span>
+        <input
+          className="auth-input"
+          value={typed}
+          maxLength={40}
+          autoComplete="off"
+          onChange={(e) => setTyped(e.target.value)}
+          placeholder={user.username}
+        />
+      </label>
+      <div className="admin-actions">
+        <button className="btn-danger" disabled={busy || !ready} onClick={() => void purge()}>
+          完全に削除する
+        </button>
       </div>
     </section>
   );
