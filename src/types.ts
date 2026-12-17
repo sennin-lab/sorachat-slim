@@ -14,6 +14,8 @@ export type Me = {
   // 通知に本文（メッセージの一部）を含めるか（既定はオフ）
   notifyPreview: boolean;
   sennin: boolean;
+  // 仙人アカウントの連携を「今後表示しない」にしたか
+  senninLinkPromptHidden?: boolean;
   coverTheme: CoverTheme;
   // senninai（AIチャット）を使うか。既定はオフ
   aiEnabled: boolean;

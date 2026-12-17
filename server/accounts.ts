@@ -69,7 +69,9 @@ const updateMeSchema = z.object({
   notifyDm: z.boolean().optional(),
   notifyPreview: z.boolean().optional(),
   coverTheme: z.enum(COVER_THEMES).optional(),
-  aiEnabled: z.boolean().optional()
+  aiEnabled: z.boolean().optional(),
+  // 仙人アカウントの連携の確認を、今後表示しない（「今後表示しない」を押したとき）
+  senninLinkPromptHidden: z.boolean().optional()
 });
 
 async function loadMe(userId: string) {
@@ -83,6 +85,12 @@ async function loadMe(userId: string) {
   if (!data) return null;
   // 通知の本文の設定は、ログインに必要な列とは別に読む（この列がなくてもログインできるように）
   const { data: pref } = await sb.from("sc_users").select("notify_preview").eq("id", userId).maybeSingle();
+  // 連携の確認を今後出さない設定も、ログインに必要な列とは別に読む（この列がなくてもログインできるように）
+  const { data: linkPref, error: linkPrefError } = await sb
+    .from("sc_users")
+    .select("sennin_link_prompt_hidden")
+    .eq("id", userId)
+    .maybeSingle();
   return {
     id: data.id as string,
     username: data.username as string,
@@ -95,6 +103,7 @@ async function loadMe(userId: string) {
     notifyDm: data.notify_dm as boolean,
     notifyPreview: Boolean((pref as { notify_preview?: boolean } | null)?.notify_preview),
     sennin: Boolean(data.sennin_id),
+    senninLinkPromptHidden: linkPrefError ? false : Boolean((linkPref as { sennin_link_prompt_hidden?: boolean } | null)?.sennin_link_prompt_hidden),
     coverTheme: (data.cover_theme ?? "green") as string,
     aiEnabled: Boolean(data.ai_enabled)
   };
@@ -172,17 +181,15 @@ accounts.post("/auth/login", authLimit, async (req, res) => {
   res.json({ ok: true });
 });
 
-accounts.get("/auth/sennin/login", (_req, res) => {
+// 仙人アカウントの認可画面へ送る（ログインと連携で共通）。
+// linkUserId を渡すと「連携」になる。そのときは、連携を始めた人の ID を Cookie に入れて、戻ったとき同じ人か確かめる
+function startSenninAuth(res: Response, linkUserId?: string): string {
   const { clientId, authorizationUrl, redirectUri, loginScope } = config.sennin;
-  if (!clientId || !authorizationUrl) {
-    console.error(`[sennin] 仙人アカウントの設定が足りません: ${missingSenninSettings().join("、")}`);
-    res.redirect(`${config.appOrigin}/?auth_error=${encodeURIComponent("仙人アカウントは現在利用できません。")}`);
-    return;
-  }
   const state = randomToken(24);
   const verifier = randomToken(48);
   const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
-  res.cookie("sc_oauth", `${state}.${verifier}`, { ...cookieBase, maxAge: 10 * 60 * 1000 });
+  const mode = linkUserId ? `link.${linkUserId}` : "login";
+  res.cookie("sc_oauth", `${state}.${verifier}.${mode}`, { ...cookieBase, maxAge: 10 * 60 * 1000 });
   const url = new URL(authorizationUrl);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("client_id", clientId);
@@ -191,7 +198,45 @@ accounts.get("/auth/sennin/login", (_req, res) => {
   url.searchParams.set("state", state);
   url.searchParams.set("code_challenge", challenge);
   url.searchParams.set("code_challenge_method", "S256");
-  res.redirect(url.toString());
+  return url.toString();
+}
+
+accounts.get("/auth/sennin/login", (_req, res) => {
+  const { clientId, authorizationUrl } = config.sennin;
+  if (!clientId || !authorizationUrl) {
+    console.error(`[sennin] 仙人アカウントの設定が足りません: ${missingSenninSettings().join("、")}`);
+    res.redirect(`${config.appOrigin}/?auth_error=${encodeURIComponent("仙人アカウントは現在利用できません。")}`);
+    return;
+  }
+  res.redirect(startSenninAuth(res));
+});
+
+// 今ログインしているソラチャットのアカウントに、仙人アカウントを連携する。
+// 押した人がログイン中であることが条件。結果はアプリに戻って、画面の上に知らせる
+accounts.get("/auth/sennin/link", async (req, res) => {
+  const back = (query: string) => res.redirect(`${config.appOrigin}/?${query}`);
+  const { clientId, authorizationUrl } = config.sennin;
+  if (!clientId || !authorizationUrl) {
+    console.error(`[sennin] 仙人アカウントの設定が足りません: ${missingSenninSettings().join("、")}`);
+    back(`sennin_link=error&msg=${encodeURIComponent("仙人アカウントは現在利用できません。")}`);
+    return;
+  }
+  const userId = await sessionUserId(req.cookies?.[SESSION_COOKIE]);
+  if (!userId) {
+    back(`auth_error=${encodeURIComponent("連携するには、先にソラチャットにログインしてください。")}`);
+    return;
+  }
+  if (await banOfUser(userId)) {
+    back(`sennin_link=error&msg=${encodeURIComponent("利用停止中は、仙人アカウントを連携できません。")}`);
+    return;
+  }
+  const { data, error } = await sb.from("sc_users").select("sennin_id").eq("id", userId).maybeSingle();
+  if (error) throw error;
+  if (data?.sennin_id) {
+    back(`sennin_link=ok&msg=${encodeURIComponent("すでに仙人アカウントと連携されています。")}`);
+    return;
+  }
+  res.redirect(startSenninAuth(res, userId));
 });
 
 export async function fetchSenninProfile(accessToken: string) {
@@ -207,6 +252,24 @@ export async function fetchSenninProfile(accessToken: string) {
     id: String(id),
     name: String(data.name ?? data.display_name ?? data.username ?? "仙人ユーザー").slice(0, 40)
   };
+}
+
+// ログイン中のアカウントに仙人アカウントを連携する。結果の文言を返す（使われていれば SenninError）
+async function linkSenninAccount(userId: string, senninId: string): Promise<string> {
+  const mine = await sb.from("sc_users").select("sennin_id").eq("id", userId).maybeSingle();
+  if (mine.error) throw mine.error;
+  if (mine.data?.sennin_id === senninId) return "すでに仙人アカウントと連携されています。";
+  if (mine.data?.sennin_id) throw new SenninError("このアカウントは、すでに別の仙人アカウントと連携されています。");
+  const taken = await sb.from("sc_users").select("id").eq("sennin_id", senninId).maybeSingle();
+  if (taken.error) throw taken.error;
+  if (taken.data) throw new SenninError("この仙人アカウントは、すでに別のソラチャットアカウントと連携されています。");
+  const { error } = await sb.from("sc_users").update({ sennin_id: senninId }).eq("id", userId).is("sennin_id", null);
+  if (error) {
+    // 同時に別の人が連携した場合は、unique 制約で止まる
+    if (error.code === "23505") throw new SenninError("この仙人アカウントは、すでに別のソラチャットアカウントと連携されています。");
+    throw error;
+  }
+  return "仙人アカウントを連携しました。";
 }
 
 async function upsertSenninUser(senninId: string, name: string) {
@@ -258,9 +321,17 @@ async function exchangeSenninCode(code: string, verifier: string) {
 }
 
 accounts.get("/auth/sennin/callback", async (req, res) => {
+  // Cookie の形式: <state>.<verifier>.login または <state>.<verifier>.link.<連携する人のID>
+  const parts = String(req.cookies?.sc_oauth ?? "").split(".");
+  const [state, verifier] = parts;
+  const linkUserId = parts[2] === "link" ? (parts[3] ?? "") : "";
+  // 連携のときは、結果をアプリの上に出す（ログイン画面のエラーにはしない）
   const fail = (message: string) => {
     res.clearCookie("sc_oauth", cookieBase);
-    res.redirect(`${config.appOrigin}/?auth_error=${encodeURIComponent(message)}`);
+    const query = linkUserId
+      ? `sennin_link=error&msg=${encodeURIComponent(message)}`
+      : `auth_error=${encodeURIComponent(message)}`;
+    res.redirect(`${config.appOrigin}/?${query}`);
   };
   if (typeof req.query.error === "string") {
     fail("仙人アカウントでの認証がキャンセルされました。");
@@ -268,7 +339,6 @@ accounts.get("/auth/sennin/callback", async (req, res) => {
   }
   const code = typeof req.query.code === "string" ? req.query.code : "";
   const returned = typeof req.query.state === "string" ? req.query.state : "";
-  const [state, verifier] = String(req.cookies?.sc_oauth ?? "").split(".");
   if (!code || !state || !verifier || state !== returned) {
     fail("認証情報を確認できませんでした。もう一度お試しください。");
     return;
@@ -276,6 +346,17 @@ accounts.get("/auth/sennin/callback", async (req, res) => {
   try {
     const tokenData = await exchangeSenninCode(code, verifier);
     const profile = await fetchSenninProfile(tokenData.access_token);
+    if (linkUserId) {
+      // 連携を始めた人と、いまログインしている人が同じかを確かめる（別の人の画面で連携されないように）
+      const current = await sessionUserId(req.cookies?.[SESSION_COOKIE]);
+      if (current !== linkUserId) {
+        throw new SenninError("ログインしているアカウントが変わったため、連携できませんでした。もう一度お試しください。");
+      }
+      const message = await linkSenninAccount(linkUserId, profile.id);
+      res.clearCookie("sc_oauth", cookieBase);
+      res.redirect(`${config.appOrigin}/?sennin_link=ok&msg=${encodeURIComponent(message)}`);
+      return;
+    }
     const userId = await upsertSenninUser(profile.id, profile.name);
     await befriendTeam(userId).catch((error) => console.error("開発チームの友だち追加に失敗しました", error));
     res.clearCookie("sc_oauth", cookieBase);
@@ -329,6 +410,7 @@ accounts.post("/me", requireAuth, async (req, res) => {
   if (body.notifyPreview !== undefined) update.notify_preview = body.notifyPreview;
   if (body.coverTheme !== undefined) update.cover_theme = body.coverTheme;
   if (body.aiEnabled !== undefined) update.ai_enabled = body.aiEnabled;
+  if (body.senninLinkPromptHidden !== undefined) update.sennin_link_prompt_hidden = body.senninLinkPromptHidden;
   const userId = currentUserId(res);
   const { error } = await sb.from("sc_users").update(update).eq("id", userId);
   if (error) {

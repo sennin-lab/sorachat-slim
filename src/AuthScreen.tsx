@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, api, post } from "./api";
+import { ApiError, post, api } from "./api";
 import { Icon } from "./Icon";
-import { RobotFace } from "./robot";
 import { ManualIpModal } from "./ManualIpModal";
+import { SenninButton } from "./SenninButton";
+import { fetchSenninEnabled } from "./senninLink";
 
 type Mode = "start" | "register" | "login";
 
@@ -10,33 +11,23 @@ type Mode = "start" | "register" | "login";
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 const PASSWORD_MIN = 8;
 
-// 吹き出しのロゴ（トークの形をモチーフにしたもの）
-function Logo({ size = 72 }: { size?: number }) {
+// ブランドのマーク（吹き出しに Google の 3 色の点）
+function BrandMark({ size = 72 }: { size?: number }) {
   return (
-    <div className="auth-logo" style={{ width: size, height: size }} aria-hidden="true">
+    <div className="m3-brand" style={{ width: size, height: size }} aria-hidden="true">
       <svg viewBox="0 0 64 64" width={size * 0.62} height={size * 0.62}>
-        <path d="M32 8C17.6 8 6 17.4 6 29c0 6.4 3.4 12.1 8.8 16L12 56l12.2-7.4c2.6.6 5.3.9 7.8.9 14.4 0 26-9.4 26-21S46.4 8 32 8z" />
-        <circle cx="20" cy="29" r="3.6" />
-        <circle cx="32" cy="29" r="3.6" />
-        <circle cx="44" cy="29" r="3.6" />
+        <path
+          fill="#ffffff"
+          d="M32 8C17.6 8 6 17.4 6 29c0 6.4 3.4 12.1 8.8 16L12 56l12.2-7.4c2.6.6 5.3.9 7.8.9 14.4 0 26-9.4 26-21S46.4 8 32 8z"
+        />
+        <circle cx="20" cy="29" r="4" fill="#4285f4" />
+        <circle cx="32" cy="29" r="4" fill="#ea4335" />
+        <circle cx="44" cy="29" r="4" fill="#34a853" />
       </svg>
     </div>
   );
 }
 
-// 入力欄の左に出す小さなアイコン（ユーザー・鍵）と、パスワードの表示切り替え
-const UserGlyph = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-    <circle cx="12" cy="8" r="4" />
-    <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
-  </svg>
-);
-const LockGlyph = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-    <rect x="5" y="11" width="14" height="10" rx="2" />
-    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-  </svg>
-);
 const EyeGlyph = ({ open }: { open: boolean }) => (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
     <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
@@ -45,19 +36,13 @@ const EyeGlyph = ({ open }: { open: boolean }) => (
   </svg>
 );
 
-function Field({
-  icon,
-  children,
-  invalid
-}: {
-  icon: ReactNode;
-  children: ReactNode;
-  invalid?: boolean;
-}) {
+// 枠線つきの入力欄。ラベルは入力中・入力済みのとき、枠の上へ浮き上がる（Material のテキストフィールド）
+function Field({ label, invalid, trailing, children }: { label: string; invalid?: boolean; trailing?: ReactNode; children: ReactNode }) {
   return (
-    <label className={`auth-field${invalid ? " invalid" : ""}`}>
-      <span className="auth-field-icon">{icon}</span>
+    <label className={`m3-field${invalid ? " invalid" : ""}`}>
       {children}
+      <span className="m3-field-label">{label}</span>
+      {trailing}
     </label>
   );
 }
@@ -78,9 +63,7 @@ export function AuthScreen({ initialError, onShowIntro }: { initialError: string
   // 仙人アカウントでログインできるか（サーバーの設定がある場合だけ、ボタンを出す）
   const [senninOn, setSenninOn] = useState(false);
   useEffect(() => {
-    api<{ sennin: boolean }>("/api/auth/options")
-      .then((data) => setSenninOn(Boolean(data.sennin)))
-      .catch(() => setSenninOn(false));
+    void fetchSenninEnabled().then(setSenninOn);
   }, []);
 
   const isRegister = mode === "register";
@@ -95,7 +78,7 @@ export function AuthScreen({ initialError, onShowIntro }: { initialError: string
     setBusy(false);
   };
 
-  // 登録（招待コードがあれば入れる。IP を手入力したときは manualIpValue を付ける）
+  // 登録（IP を手入力したときは manualIpValue を付ける）
   const register = async (manualIpValue?: string) => {
     await api(
       "/api/auth/register",
@@ -150,96 +133,69 @@ export function AuthScreen({ initialError, onShowIntro }: { initialError: string
     }
   };
 
+  // 最初の画面：ブランドと、仙人アカウント・ログイン・新規登録の入口
   if (mode === "start") {
     return (
-      <div className="auth auth-v2">
-        <div className="auth-backdrop" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </div>
+      <div className="m3-auth">
+        <main className="m3-auth-card m3-auth-start">
+          <BrandMark size={76} />
+          <h1 className="m3-auth-title">SoraChat</h1>
+          <p className="m3-auth-sub">話したい人と、つながる場所</p>
 
-        <div className="auth-hero">
-          <Logo />
-          <h1 className="auth-title">SoraChat</h1>
-          <p className="auth-tagline">話したい人と、つながる場所</p>
-        </div>
-
-        <div className="auth-panel">
           {error && (
-            <p className="notice error center auth-error" key={errorKey}>
+            <p className="m3-error" key={errorKey}>
               {error}
             </p>
           )}
+
+          {senninOn && <SenninButton />}
           {senninOn && (
-          <a className="auth-sennin" href="/api/auth/sennin/login">
-            <span className="auth-sennin-icon">
-              <RobotFace />
-            </span>
-            <span className="auth-sennin-text">
-              <strong>仙人アカウントで続ける</strong>
-              <small>かんたんにはじめられます</small>
-            </span>
-            <Icon name="chevron" size={20} />
-          </a>
-          )}
-          {senninOn && (
-            <div className="divider">
+            <p className="m3-or">
               <span>または</span>
-            </div>
+            </p>
           )}
-          <button className="btn-primary wide auth-cta" onClick={() => setMode("login")}>
+          <button className="btn-primary m3-cta" onClick={() => setMode("login")}>
             ログイン
           </button>
-          <button className="btn-secondary wide auth-cta" onClick={() => setMode("register")}>
+          <button className="btn-secondary m3-cta" onClick={() => setMode("register")}>
             新規登録
           </button>
-        </div>
-
-        <button type="button" className="btn-text auth-intro-link" onClick={onShowIntro}>
-          機能紹介を見る
-        </button>
+          <button type="button" className="btn-text m3-intro" onClick={onShowIntro}>
+            機能紹介を見る
+          </button>
+        </main>
       </div>
     );
   }
 
+  // ログイン・新規登録の画面（どちらにも仙人アカウントのボタンを出す）
   return (
-    <div className="auth auth-v2 auth-form-screen">
-      <div className="auth-backdrop" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
-
-      <form className="auth-panel auth-form" key={mode} onSubmit={submit} noValidate>
-        <button type="button" className="auth-back" onClick={() => setMode("start")} aria-label="戻る">
+    <div className="m3-auth">
+      <form className="m3-auth-card m3-auth-form" key={mode} onSubmit={submit} noValidate>
+        <button type="button" className="icon-btn m3-auth-back" onClick={() => setMode("start")} aria-label="戻る">
           <Icon name="back" size={22} />
         </button>
 
-        <div className="auth-hero compact">
-          <Logo size={56} />
-          <h1 className="auth-form-title">{isRegister ? "新規登録" : "ログイン"}</h1>
-          <p className="auth-tagline">{isRegister ? "アカウントを作って、トークをはじめましょう" : "ユーザー名とパスワードを入力してください"}</p>
-        </div>
+        <BrandMark size={52} />
+        <h1 className="m3-auth-title small">{isRegister ? "アカウントを作成" : "ログイン"}</h1>
+        <p className="m3-auth-sub">{isRegister ? "SoraChat で、トークをはじめましょう" : "ユーザー名とパスワードでログイン"}</p>
+
+        {senninOn && <SenninButton />}
+        {senninOn && (
+          <p className="m3-or">
+            <span>または</span>
+          </p>
+        )}
 
         {isRegister && (
-          <Field icon={<UserGlyph />}>
-            <input
-              className="auth-field-input"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={40}
-              placeholder="表示名（40文字まで）"
-              autoComplete="nickname"
-              autoFocus
-            />
+          <Field label="表示名（40文字まで）">
+            <input className="m3-input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={40} placeholder=" " autoComplete="nickname" autoFocus />
           </Field>
         )}
 
-
-        <Field icon={<UserGlyph />} invalid={usernameInvalid}>
+        <Field label="ユーザー名" invalid={usernameInvalid}>
           <input
-            className="auth-field-input"
+            className="m3-input"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             autoCapitalize="none"
@@ -247,58 +203,63 @@ export function AuthScreen({ initialError, onShowIntro }: { initialError: string
             spellCheck={false}
             autoComplete="username"
             maxLength={20}
-            placeholder="ユーザー名"
+            placeholder=" "
             autoFocus={!isRegister}
           />
         </Field>
-        {isRegister && (
-          <p className={`auth-hint${usernameInvalid ? " bad" : ""}`}>英小文字・数字・_ の3〜20文字</p>
-        )}
+        {isRegister && <p className={`m3-hint${usernameInvalid ? " bad" : ""}`}>英小文字・数字・_ の3〜20文字</p>}
 
-        <Field icon={<LockGlyph />} invalid={passwordShort}>
+        <Field
+          label={isRegister ? "パスワード（8文字以上）" : "パスワード"}
+          invalid={passwordShort}
+          trailing={
+            <button
+              type="button"
+              className="m3-eye"
+              onClick={(e) => {
+                e.preventDefault();
+                setShowPassword((v) => !v);
+              }}
+              aria-label={showPassword ? "パスワードを隠す" : "パスワードを表示"}
+              aria-pressed={showPassword}
+            >
+              <EyeGlyph open={showPassword} />
+            </button>
+          }
+        >
           <input
-            className="auth-field-input"
+            className="m3-input"
             type={showPassword ? "text" : "password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete={isRegister ? "new-password" : "current-password"}
             maxLength={72}
-            placeholder={isRegister ? "パスワード（8文字以上）" : "パスワード"}
+            placeholder=" "
           />
-          <button
-            type="button"
-            className="auth-eye"
-            onClick={() => setShowPassword((v) => !v)}
-            aria-label={showPassword ? "パスワードを隠す" : "パスワードを表示"}
-            aria-pressed={showPassword}
-          >
-            <EyeGlyph open={showPassword} />
-          </button>
         </Field>
         {isRegister && (
-          <p className={`auth-hint${passwordShort ? " bad" : password.length >= PASSWORD_MIN ? " good" : ""}`}>
+          <p className={`m3-hint${passwordShort ? " bad" : password.length >= PASSWORD_MIN ? " good" : ""}`}>
             {password.length >= PASSWORD_MIN ? "パスワードの長さはOKです" : `あと${PASSWORD_MIN - password.length}文字以上入力してください`}
           </p>
         )}
 
         {error && (
-          <p className="notice error center auth-error" key={errorKey}>
+          <p className="m3-error" key={errorKey}>
             {error}
           </p>
         )}
 
-        <button className="btn-primary wide auth-cta auth-submit" disabled={busy || !ready}>
-          {busy && <span className="auth-spinner" aria-hidden="true" />}
-          {busy ? "送信中…" : isRegister ? "登録する" : "ログイン"}
-        </button>
-
-        <div className="auth-switch">
-          {isRegister ? "すでにアカウントをお持ちですか？" : "アカウントをお持ちでないですか？"}
+        <div className="m3-auth-actions">
           <button type="button" className="btn-text" onClick={() => setMode(isRegister ? "login" : "register")}>
-            {isRegister ? "ログイン" : "新規登録"}
+            {isRegister ? "ログインする" : "アカウントを作成"}
+          </button>
+          <button className="btn-primary m3-submit" disabled={busy || !ready}>
+            {busy && <span className="m3-spinner" aria-hidden="true" />}
+            {busy ? "送信中…" : isRegister ? "登録する" : "次へ"}
           </button>
         </div>
       </form>
+
       {ipAsk && (
         <ManualIpModal
           title="IPアドレスを入力してください"

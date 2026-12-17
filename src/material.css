@@ -1,0 +1,521 @@
+/* SoraChat — Material Design 3 の部品の見た目
+   styles.css の後に読み込み、部品の見た目を上書きする。レイアウトの仕組み（has-chat・サイドバー・タブ）は変えない。
+   ・角丸：ボタンは完全な丸（999px）、シートとダイアログは 28px、入力欄の枠は 4px（Google のサインインと同じ）
+   ・影：Material の高さ 1〜3。平面的なものには影をつけない
+   ・文字：Roboto（英数字）と Noto Sans JP（日本語）。見出しは薄め（400・500）にする */
+
+:root {
+  --m3-tonal-hover: color-mix(in srgb, var(--accent) 10%, transparent);
+  --m3-state: color-mix(in srgb, var(--text) 8%, transparent);
+  --m3-disabled-bg: color-mix(in srgb, var(--text) 12%, transparent);
+  --m3-disabled-text: color-mix(in srgb, var(--text) 38%, transparent);
+}
+
+body {
+  font-family: Roboto, "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  letter-spacing: 0.01em;
+}
+body.app-root, .app { background: var(--bg); }
+
+/* ---- 波紋（押したところから広がる）---- */
+.m3-ripple-host { position: relative; overflow: hidden; }
+.m3-ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.16;
+  pointer-events: none;
+  transform: scale(0);
+  animation: m3-ripple-in 0.45s var(--m3-motion) forwards;
+}
+.m3-ripple.out { animation: m3-ripple-out 0.3s ease forwards; }
+@keyframes m3-ripple-in { to { transform: scale(1); } }
+@keyframes m3-ripple-out { to { opacity: 0; } }
+@keyframes m3-dialog-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes m3-spin { to { transform: rotate(360deg); } }
+
+/* ---- ボタン（Material：ラベルは 500、角は完全な丸） ---- */
+.btn-primary, .btn-secondary, .btn-text, .btn-small {
+  min-height: 40px;
+  padding: 0 24px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: box-shadow 0.2s var(--m3-motion), background-color 0.2s var(--m3-motion), transform 0.12s ease;
+}
+.btn-primary { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.btn-primary:not(:disabled):hover { box-shadow: var(--elev-1); }
+.btn-primary:disabled { background: var(--m3-disabled-bg); color: var(--m3-disabled-text); opacity: 1; }
+.btn-secondary { background: var(--tonal); color: var(--tonal-text); }
+.btn-secondary:not(:disabled):hover { box-shadow: var(--elev-1); }
+.btn-text { padding: 0 12px; color: var(--accent-ink); background: transparent; }
+.btn-text:not(:disabled):hover { background: var(--m3-tonal-hover); }
+.btn-text:disabled { color: var(--m3-disabled-text); }
+.btn-small { min-height: 32px; padding: 0 14px; background: var(--raised); color: var(--text); }
+.btn-small.accent { background: var(--accent); color: var(--on-accent); }
+.btn-small.danger { color: var(--danger); }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-primary:not(:disabled):active, .btn-secondary:not(:disabled):active { transform: scale(0.98); }
+.wide { width: 100%; }
+
+/* 丸いボタン（アイコンだけ） */
+.icon-btn { width: 40px; height: 40px; border-radius: 50%; color: var(--text); transition: background-color 0.2s; }
+.icon-btn:hover { background: var(--m3-state); }
+
+/* ---- 上部のバー（Material の上部アプリバー：背景と同じ面で、下の線は出さない） ---- */
+.tab-head { min-height: 64px; padding: 12px 8px 4px 16px; background: var(--panel); }
+.tab-title { font-size: 22px; font-weight: 500; letter-spacing: 0; color: var(--text); }
+.page-bar { background: var(--panel); border-bottom: 0; min-height: 64px; }
+.page-bar > strong { font-size: 20px; font-weight: 500; letter-spacing: 0; }
+.chat-head { background: var(--panel); border-bottom: 1px solid var(--line); min-height: 64px; }
+
+/* 検索欄（Google の検索バーのように、丸く面で出す） */
+.search-bar { padding: 4px 16px 12px; background: var(--panel); }
+.search-field {
+  height: 48px;
+  padding: 0 16px;
+  border-radius: 28px;
+  background: var(--bg-soft);
+  color: var(--muted);
+  font-size: 16px;
+}
+.search-field:focus-within { box-shadow: var(--elev-1); background: var(--panel); }
+.search-field input { font-size: 16px; }
+
+.section-label { padding: 18px 16px 8px; font-size: 14px; font-weight: 500; color: var(--accent-ink); letter-spacing: 0.01em; }
+
+/* ---- 下のナビゲーションバー（Material 3：選んだ項目だけ、丸い面（インジケーター）を出す） ---- */
+.tabbar {
+  padding: 10px 0 calc(10px + env(safe-area-inset-bottom));
+  border-top: 0;
+  background: var(--bg-soft);
+}
+.tab-btn { gap: 4px; padding: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.02em; color: var(--muted); }
+.tab-btn.on { color: var(--text); }
+.tab-icon {
+  width: 64px;
+  height: 32px;
+  border-radius: 16px;
+  transition: background-color 0.3s var(--m3-motion);
+}
+.tab-btn.on .tab-icon { background: var(--mine); color: var(--mine-text); }
+.tab-badge {
+  top: -2px;
+  left: 38px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--badge);
+  color: var(--badge-ink);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  box-shadow: 0 0 0 2px var(--bg-soft);
+}
+
+/* ---- トーク一覧（Material のリスト項目） ---- */
+.tab-panel { background: var(--panel); }
+.sidebar { background: var(--panel); }
+.sidebar-body { position: relative; }
+.convs { background: var(--panel); padding: 4px 0 96px; }
+.conv { padding: 12px 16px; gap: 14px; transition: background-color 0.2s; }
+.conv:hover { background: var(--m3-state); }
+.conv.active { background: var(--m3-tonal-hover); }
+.conv-top strong { font-size: 16px; font-weight: 500; }
+.conv-top time { font-size: 12px; color: var(--muted); }
+.preview { font-size: 14px; color: var(--muted); }
+.conv.unread .preview { color: var(--text); font-weight: 500; }
+.badge-count { background: var(--accent); color: var(--on-accent); font-weight: 500; }
+
+/* 新規トーク（Material のフローティング・アクションボタン） */
+.m3-fab {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 5;
+  height: 56px;
+  min-width: 56px;
+  padding: 0 18px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--tonal);
+  color: var(--tonal-text);
+  box-shadow: var(--elev-3);
+  font-size: 15px;
+  font-weight: 500;
+  transition: box-shadow 0.2s, transform 0.2s var(--m3-motion);
+}
+.m3-fab:hover { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 6px 12px 4px rgba(60, 64, 67, 0.2); }
+.m3-fab:active { transform: scale(0.96); }
+html[data-kb="open"] .m3-fab { display: none; }
+
+/* ---- 吹き出し（Material：影なし、面の色だけで区別） ---- */
+.bubble {
+  padding: 10px 14px;
+  border-radius: 16px;
+  box-shadow: none;
+  transition: transform 0.15s ease, background-color 0.2s;
+}
+.bubble p { font-size: 15px; line-height: 1.55; }
+.bubble time { font-size: 11px; color: var(--muted); }
+.row.mine .bubble { background: var(--mine); color: var(--mine-text); }
+.row.mine .bubble time { color: color-mix(in srgb, var(--mine-text) 70%, transparent); }
+.row:not(.mine).join-prev .bubble { border-top-left-radius: 4px; }
+.row:not(.mine).join-next .bubble { border-bottom-left-radius: 4px; }
+.row.mine.join-prev .bubble { border-top-right-radius: 4px; }
+.row.mine.join-next .bubble { border-bottom-right-radius: 4px; }
+.msg-time, .read-label { color: var(--muted); }
+:root[data-theme="dark"] .msg-time, :root[data-theme="dark"] .read-label { color: var(--muted); }
+.chat-pane, .chat { background: var(--chat-bg); }
+
+/* 入力欄（Material のテキストフィールド：丸い面で、中の文字は大きく） */
+.composer { padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border-top: 0; background: var(--panel); }
+.composer-field { min-height: 48px; border-radius: 24px; padding: 0 14px; background: var(--bg-soft); }
+.composer-field:focus-within { box-shadow: var(--elev-1); background: var(--panel); }
+.composer textarea { font-size: 16px; }
+.composer-icon { width: 40px; height: 40px; color: var(--muted); }
+.composer-icon.plus { color: var(--accent-ink); }
+.send-btn { width: 44px; height: 44px; background: var(--accent); color: var(--on-accent); box-shadow: var(--elev-1); }
+.send-btn:disabled { background: var(--m3-disabled-bg); color: var(--m3-disabled-text); box-shadow: none; }
+
+/* ---- 面・シート（Material のボトムシート：上の角だけ 28px。影は高さ 3） ---- */
+.sheet-backdrop { background: var(--scrim); }
+.sheet, .msg-menu, .attach-sheet {
+  width: min(640px, 100%);
+  border-radius: 28px 28px 0 0;
+  background: var(--panel);
+  box-shadow: var(--elev-3);
+}
+.sheet-grip { width: 32px; height: 4px; border-radius: 2px; background: var(--outline); opacity: 0.6; }
+.sheet-title-row { border-bottom: 0; padding: 4px 8px 8px; }
+.sheet-title-row strong { font-size: 18px; font-weight: 500; }
+.send-chip { font-weight: 500; }
+.msg-menu { padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+.menu-reactions { border-radius: 28px; background: var(--raised); }
+.msg-menu > button { border-radius: 12px; font-size: 16px; padding: 14px 14px; }
+.msg-menu > button:hover { background: var(--m3-state); }
+.msg-menu > button.cancel { background: var(--raised); border-radius: 999px; font-weight: 500; }
+.attach-sheet button { border-bottom: 0; padding: 14px 18px; border-radius: 12px; }
+.attach-sheet button:hover { background: var(--m3-state); }
+.attach-sheet button.cancel { border-radius: 999px; background: var(--raised); }
+
+/* 確認（ダイアログ）：中央に、角 28px・影 3 */
+.confirm-backdrop, .notify-backdrop { place-items: center; padding: 24px; }
+.confirm-sheet {
+  width: min(360px, 100%);
+  padding: 24px;
+  border-radius: 28px;
+  box-shadow: var(--elev-3);
+  text-align: left;
+  animation: m3-dialog-in 0.28s var(--m3-motion) both;
+}
+.confirm-title { font-size: 22px; font-weight: 400; line-height: 1.3; margin: 0; }
+.confirm-text { margin: 12px 0 20px; font-size: 14px; color: var(--muted); line-height: 1.6; }
+.confirm-actions { grid-template-columns: auto auto; justify-content: end; gap: 8px; }
+.confirm-actions button { padding: 0 16px; min-height: 40px; border-radius: 999px; }
+
+.notify-modal {
+  width: min(360px, 100%);
+  padding: 24px;
+  border-radius: 28px;
+  background: var(--panel);
+  box-shadow: var(--elev-3);
+  animation: m3-dialog-in 0.28s var(--m3-motion) both;
+}
+.notify-modal h2 { font-size: 22px; font-weight: 400; line-height: 1.3; }
+.notify-modal p { font-size: 14px; color: var(--muted); }
+.notify-icon { width: 48px; height: 48px; border-radius: 50%; background: var(--tonal); color: var(--tonal-text); }
+
+/* 連携の確認（仙人アカウント）：通知の確認と同じダイアログの形 */
+.m3-scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; background: var(--scrim); animation: fade-in 0.2s ease both; }
+.m3-dialog {
+  width: min(360px, 100%);
+  padding: 24px;
+  border-radius: 28px;
+  background: var(--panel);
+  box-shadow: var(--elev-3);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: m3-dialog-in 0.28s var(--m3-motion) both;
+}
+.m3-dialog-mark { width: 48px; height: 48px; margin-bottom: 8px; border-radius: 50%; overflow: hidden; display: block; }
+.m3-dialog-title { margin: 0; font-size: 22px; font-weight: 400; line-height: 1.3; color: var(--text); }
+.m3-dialog-text { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.m3-dialog-actions { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.m3-dialog-spacer { display: none; }
+/* 「今後表示しない」は一段目に左寄せ、「次回表示する」「連携する」は二段目に右寄せ */
+.sennin-link-actions { gap: 8px; }
+.sennin-link-actions .btn-text, .sennin-link-actions .btn-primary { flex: none; }
+.sennin-link-never { flex: 0 0 100%; justify-content: flex-start; padding: 0; color: var(--muted); }
+.sennin-link-actions .btn-text:not(.sennin-link-never) { margin-left: auto; }
+.m3-dialog-title, .confirm-title { text-wrap: balance; }
+
+/* 設定の行（Material のリスト：角丸のまとまりに入れる） */
+.page-card { margin: 8px 16px 0; border: 0; border-radius: 20px; background: var(--bg-soft); }
+/* 角丸の中に行を収める（overflow: hidden は使わない。親の柔軟レイアウトで高さが 0 に潰れるため） */
+.page-card > :first-child { border-radius: 20px 20px 0 0; }
+.page-card > :last-child { border-radius: 0 0 20px 20px; }
+.page-card > :only-child { border-radius: 20px; }
+.page-card .page-row + .page-row { border-top: 0; }
+.page-row { min-height: 56px; padding: 14px 16px; font-size: 16px; }
+.page-row:hover:not(:disabled) { background: var(--m3-state); }
+.page-row.danger { color: var(--danger); }
+.option-icon { width: 36px; height: 36px; border-radius: 12px; background: var(--tonal); color: var(--tonal-text); }
+.more-list button { padding: 14px 16px; font-size: 16px; }
+.more-list button:hover { background: var(--m3-state); }
+.more-list .option-icon { background: var(--tonal); color: var(--tonal-text); }
+.profile-card { background: var(--bg-soft); margin: 12px 16px; border-radius: 20px; width: calc(100% - 32px); padding: 16px; }
+.profile-card:hover { background: var(--raised); }
+
+/* スイッチ（Material 3：トラックに枠、つまみは大きくなる） */
+.switch {
+  width: 52px;
+  height: 32px;
+  border-radius: 16px;
+  background-color: var(--bg-soft);
+  background-image: radial-gradient(circle 8px at 16px 16px, var(--outline) 98%, transparent);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 2px var(--outline);
+  transition: background-color 0.2s var(--m3-motion), box-shadow 0.2s var(--m3-motion);
+}
+.switch, .switch:checked { background-position: 0 0; }
+.switch:checked {
+  background-color: var(--accent);
+  box-shadow: none;
+  background-image: radial-gradient(circle 12px at 36px 16px, var(--on-accent) 98%, transparent);
+}
+
+/* 小さな表示：バッジ・チップ・ピル */
+.pill { border-radius: 999px; font-weight: 500; }
+.pill.primary { background: var(--accent); color: var(--on-accent); }
+.chip { border-radius: 8px; }
+.empty-title { font-size: 22px; font-weight: 500; }
+.toast, .m3-snackbar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(104px + env(safe-area-inset-bottom));
+  z-index: 70;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--snack-bg);
+  color: var(--snack-text);
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: normal;
+  text-align: center;
+  box-shadow: var(--elev-2);
+  transform: translateX(-50%);
+  animation: m3-snackbar-in 0.3s var(--m3-motion) both;
+}
+@keyframes m3-snackbar-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* ---- アバター（Material の tonal。写真がないときはイニシャル） ---- */
+.avatar { background: var(--tonal); color: var(--tonal-text); }
+:root[data-theme="dark"] .avatar { background: var(--tonal); color: var(--tonal-text); }
+
+/* ================= ログイン・新規登録（Google のサインインのように、中央のカード） ================= */
+.m3-auth {
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  background: var(--bg-soft);
+  animation: fade-in 0.35s ease both;
+}
+.m3-auth-card {
+  position: relative;
+  width: min(450px, 100%);
+  margin: auto;
+  padding: 40px 40px 32px;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  background: var(--panel);
+}
+.m3-auth-start { display: flex; flex-direction: column; align-items: center; gap: 0; text-align: center; }
+.m3-auth-form { display: flex; flex-direction: column; align-items: center; }
+.m3-auth-form > .m3-field,
+.m3-auth-form > .m3-hint,
+.m3-auth-form > .m3-or,
+.m3-auth-form > .m3-sennin,
+.m3-auth-form > .m3-error,
+.m3-auth-form > .m3-auth-actions { width: 100%; }
+
+.m3-brand {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 28%;
+  background: var(--accent);
+  box-shadow: var(--elev-1);
+}
+.m3-auth-title { margin: 20px 0 0; font-size: 28px; font-weight: 400; letter-spacing: -0.01em; color: var(--text); }
+.m3-auth-title.small { margin-top: 14px; font-size: 24px; text-align: center; }
+.m3-auth-sub { margin: 8px 0 24px; font-size: 16px; line-height: 1.5; color: var(--muted); text-align: center; }
+.m3-auth-start .m3-auth-sub { margin-bottom: 32px; }
+.m3-auth-back { position: absolute; top: 12px; left: 12px; }
+
+.m3-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  margin-top: 8px;
+  border: 1px solid var(--outline);
+  border-radius: 4px;
+  background: transparent;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.m3-field:focus-within { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.m3-field.invalid { border-color: var(--danger); }
+.m3-field.invalid:focus-within { box-shadow: inset 0 0 0 1px var(--danger); }
+.m3-field:has(.m3-eye) .m3-input { padding-right: 52px; }
+.m3-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 20px 16px 6px;
+  border: 0;
+  border-radius: 4px;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+}
+.m3-field-label {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  max-width: calc(100% - 26px);
+  padding: 0 4px;
+  transform: translateY(-50%);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transition: top 0.15s var(--m3-motion), font-size 0.15s var(--m3-motion), color 0.15s;
+}
+.m3-input:focus + .m3-field-label,
+.m3-input:not(:placeholder-shown) + .m3-field-label {
+  top: 0;
+  font-size: 12px;
+  color: var(--accent-ink);
+}
+.m3-field.invalid .m3-input:focus + .m3-field-label,
+.m3-field.invalid .m3-input:not(:placeholder-shown) + .m3-field-label { color: var(--danger); }
+.m3-eye {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  width: 40px;
+  height: 40px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.m3-eye:hover { background: var(--m3-state); }
+
+.m3-hint { margin: 6px 4px 0; font-size: 12px; color: var(--muted); text-align: left; }
+.m3-hint.bad { color: var(--danger); }
+.m3-hint.good { color: #188038; }
+:root[data-theme="dark"] .m3-hint.good { color: #81c995; }
+.m3-error {
+  margin: 12px 0 0;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+.m3-auth-start .m3-error { width: 100%; margin-bottom: 16px; }
+
+.m3-or { display: flex; align-items: center; gap: 12px; margin: 20px 0; font-size: 14px; color: var(--muted); }
+.m3-or::before, .m3-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+/* 仙人アカウントのボタン（ロボットの顔つき。枠線だけの丸いボタン） */
+.m3-sennin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 20px;
+  border: 1px solid var(--outline);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+.m3-sennin:hover { background: var(--m3-state); box-shadow: var(--elev-1); }
+.m3-sennin-mark { width: 30px; height: 30px; flex: none; border-radius: 50%; overflow: hidden; display: block; }
+.m3-sennin-mark svg { width: 100%; height: 100%; display: block; }
+.m3-sennin-label { white-space: nowrap; }
+
+.m3-cta { width: 100%; height: 48px; margin-top: 12px; font-size: 16px; }
+.m3-auth-start .m3-cta:first-of-type { margin-top: 0; }
+.m3-intro { margin-top: 8px; }
+
+.m3-auth-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 32px; }
+.m3-submit { min-width: 108px; height: 40px; }
+.m3-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: m3-spin 0.8s linear infinite;
+}
+
+/* 小さな画面では、カードの枠をなくして全面にする */
+@media (max-width: 480px) {
+  .m3-auth { padding: calc(12px + env(safe-area-inset-top)) 0 calc(12px + env(safe-area-inset-bottom)); background: var(--panel); }
+  .m3-auth-card { padding: 32px 24px 24px; border: 0; border-radius: 0; background: var(--panel); }
+}
+
+/* 動きを減らす設定の人には、動きを短くする */
+@media (prefers-reduced-motion: reduce) {
+  .m3-ripple, .m3-spinner, .m3-dialog, .m3-scrim, .m3-auth, .m3-fab { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+
+/* ================= 機能紹介（初回の画面）：にじみと粒子をやめ、面と余白で見せる ================= */
+.intro { background: var(--bg); }
+.intro-orb, .intro-particles { display: none; }
+.intro-logo svg { filter: none; }
+.intro-logo-bubble { fill: var(--accent); }
+.intro-logo circle { fill: #ffffff; }
+.intro-welcome-title { margin-top: 20px; font-size: 16px; font-weight: 500; color: var(--muted); }
+.intro-welcome-name { font-size: 40px; font-weight: 400; letter-spacing: -0.01em; color: var(--text); }
+.intro-welcome-sub { font-size: 16px; }
+.intro-tap { font-size: 14px; color: var(--muted); animation: none; opacity: 0.8; }
+.intro-tour { padding: calc(14px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); }
+.intro-brand { font-size: 18px; font-weight: 500; color: var(--text); }
+.intro-slide h2 { font-size: 26px; font-weight: 400; letter-spacing: -0.01em; }
+.intro-slide p { font-size: 15px; line-height: 1.7; }
+.intro-badge { width: 120px; height: 120px; border-radius: 32px; background: var(--mine); color: var(--mine-text); box-shadow: var(--elev-1); animation: none; }
+.intro-dot { width: 8px; height: 8px; border-radius: 4px; background: var(--outline); opacity: 0.45; }
+.intro-dot.on { width: 24px; opacity: 1; background: var(--accent); }
+.intro-next { height: 48px; border-radius: 999px; font-size: 16px; font-weight: 500; }

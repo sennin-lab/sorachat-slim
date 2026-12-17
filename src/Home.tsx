@@ -8,6 +8,8 @@ import { ConversationList } from "./ConversationList";
 import { connectRealtime, onDataEvent, startDataSync } from "./realtime";
 import { refreshPush } from "./push";
 import { NotifyPrompt } from "./NotifyPrompt";
+import { SenninLinkPrompt } from "./SenninLinkPrompt";
+import { fetchSenninEnabled, shouldAskSenninLink } from "./senninLink";
 import { OpenChatSheet } from "./OpenChatSheet";
 import { YouTubeSheet } from "./YouTubeSheet";
 import { BoardSheet } from "./BoardSheet";
@@ -54,6 +56,16 @@ const tabOfPath = (path: string): Tab | null => {
 
 const TAB_PATH: Record<Tab, string> = { talk: "/home", friends: "/friends", more: "/more" };
 
+// 仙人アカウントの連携の結果（?sennin_link=ok|error&msg=…）。読んだら一度だけ出す
+function readSenninLinkNotice(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const result = params.get("sennin_link");
+  if (!result) return null;
+  const msg = params.get("msg") ?? "";
+  if (result === "ok") return msg || "仙人アカウントを連携しました。";
+  return msg || "仙人アカウントを連携できませんでした。";
+}
+
 const TABS: { id: Tab; label: string; icon: "chat" | "users" | "menu" }[] = [
   { id: "talk", label: "トーク", icon: "chat" },
   { id: "friends", label: "友だち", icon: "users" },
@@ -82,6 +94,11 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
   const [showBoard, setShowBoard] = useState(false);
   const [showMemo, setShowMemo] = useState(false);
   const [showNotifyPrompt, setShowNotifyPrompt] = useState(() => shouldAskNotify(me));
+  // 仙人アカウントの連携の確認（通知の確認のあとに出す）
+  const [senninOn, setSenninOn] = useState(false);
+  const [showSenninPrompt, setShowSenninPrompt] = useState(false);
+  // 連携の結果（仙人アカウントから戻ったときに、URL の sennin_link を読んで一度だけ出す）
+  const [notice, setNotice] = useState<string | null>(() => readSenninLinkNotice());
   const [showAdd, setShowAdd] = useState(false);
   // 管理人に任命されている人だけ、その他タブに「管理人画面」を出す
   const [managerOn, setManagerOn] = useState(false);
@@ -120,6 +137,20 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
     const gone = window.setTimeout(() => setBootGone(true), 350);
     return () => window.clearTimeout(gone);
   }, [chatReady]);
+
+  useEffect(() => {
+    void fetchSenninEnabled().then(setSenninOn);
+  }, []);
+  // 通知の確認が終わってから、仙人アカウントの連携を案内する（同時に二つ出さない）
+  useEffect(() => {
+    if (!senninOn || showNotifyPrompt) return;
+    if (shouldAskSenninLink(me, senninOn)) setShowSenninPrompt(true);
+  }, [senninOn, showNotifyPrompt, me.sennin, me.senninLinkPromptHidden]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -288,6 +319,12 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
               loaded={listLoaded}
               loadingIds={loadingIds}
             />
+          )}
+          {tab === "talk" && (
+            <button className="m3-fab" onClick={() => setShowNew(true)} aria-label="新規トーク">
+              <Icon name="compose" size={22} />
+              <span>新規トーク</span>
+            </button>
           )}
           {tab === "friends" && (
             <FriendsTab
@@ -487,6 +524,20 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
             select(id);
             refresh();
           }}
+        />
+      )}
+      {notice && (
+        <div className="m3-snackbar" role="status" aria-live="polite">
+          {notice}
+        </div>
+      )}
+      {showSenninPrompt && (
+        <SenninLinkPrompt
+          onHidden={(next) => {
+            onMeChange(next);
+            setShowSenninPrompt(false);
+          }}
+          onLater={() => setShowSenninPrompt(false)}
         />
       )}
       {showNotifyPrompt && (

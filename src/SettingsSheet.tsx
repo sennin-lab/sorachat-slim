@@ -7,6 +7,7 @@ import { getLiquidIcon, setLiquidIcon } from "./iconPrefs";
 import { getNoteStrip, setNoteStrip } from "./notePrefs";
 import { refreshLocalData, resetLocalData } from "./cache";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { fetchSenninEnabled, SENNIN_LINK_URL } from "./senninLink";
 import type { Me } from "./types";
 
 // 設定（LINE の設定画面のように、項目をグループ分けして表示する）
@@ -35,6 +36,11 @@ export function SettingsSheet({
   const [testMessage, setTestMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  // 仙人アカウントを連携できるか（サーバーの設定があるときだけ連携の行を出す）
+  const [senninOn, setSenninOn] = useState(false);
+  useEffect(() => {
+    void fetchSenninEnabled().then(setSenninOn);
+  }, []);
 
   // ブロックしている人の一覧（ここから解除できる）
   const [blockedList, setBlockedList] = useState<{ id: string; displayName: string }[]>([]);
@@ -250,6 +256,36 @@ export function SettingsSheet({
         グループでは「/senninai add」で参加し、「/senninai ask 質問」で質問できます（「太郎のことどう思う？」のように人について聞くことも）。
         話しかけた内容は、AIの応答のために外部サービス（UserLocal）へ送られます。オフにすると一覧から消えます。
       </p>
+
+      {(me.sennin || senninOn) && (
+        <>
+          <div className="section-label flush">
+            <span>アカウント</span>
+          </div>
+          <div className="page-card">
+            {me.sennin ? (
+              <div className="page-row static">
+                <span className="row-label">
+                  <span className="option-icon">
+                    <Icon name="check" size={18} />
+                  </span>
+                  仙人アカウント
+                </span>
+                <span className="muted small">連携済み</span>
+              </div>
+            ) : (
+              <a className="page-row accent" href={SENNIN_LINK_URL}>
+                <span className="option-icon">
+                  <Icon name="link" size={18} />
+                </span>
+                仙人アカウントを連携する
+                <Icon name="chevron" size={18} className="chev" />
+              </a>
+            )}
+          </div>
+          <p className="notice center small">仙人アカウントを連携すると、次回から仙人アカウントでログインできます。</p>
+        </>
+      )}
 
       <div className="section-label flush">
         <span>通知</span>

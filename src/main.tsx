@@ -5,9 +5,12 @@ import App from "./App";
 import { trackKeyboard } from "./keyboard";
 import "./styles.css";
 import "./motion.css";
+import "./material.css";
+import { installRipple } from "./ripple";
 import { applyAppIcon } from "./iconPrefs";
 
 applyAppIcon();
+installRipple();
 
 // 管理画面とステータス画面は、そのページを開いたときだけ読み込む（通常のチャット画面を軽くする）
 const AdminApp = lazy(() => import("./Admin").then((m) => ({ default: m.AdminApp })));
