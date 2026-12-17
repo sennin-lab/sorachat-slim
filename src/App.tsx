@@ -2,6 +2,8 @@ import { SurveyGate } from "./SurveyGate";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "./api";
 import { AuthScreen } from "./AuthScreen";
+import { AuthScreenClassic } from "./AuthScreenClassic";
+import { getDesign } from "./design";
 import { BannedScreen } from "./Banned";
 import { ChatBootScreen } from "./Loading";
 import { clearCache, loadMeDb, saveMeDb } from "./cache";
@@ -74,9 +76,10 @@ export default function App() {
   if (ban) return <BannedScreen ban={ban} onRecheck={loadMe} />;
   if (introOpen) return <Intro onDone={() => setIntroOpen(false)} />;
   if (me === undefined) return <ChatBootScreen />;
-  if (!me)
+  if (!me) {
+    const Screen = getDesign() === "classic" ? AuthScreenClassic : AuthScreen;
     return (
-      <AuthScreen
+      <Screen
         initialError={authError}
         onShowIntro={() => {
           resetIntro();
@@ -84,6 +87,7 @@ export default function App() {
         }}
       />
     );
+  }
 
   return (
     <>

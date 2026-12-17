@@ -24,6 +24,8 @@ const HOSTS = [
 
 export function installRipple() {
   document.addEventListener("pointerdown", (event) => {
+    // 以前のデザインでは波紋を出さない
+    if (document.documentElement.dataset.design !== "material") return;
     if (event.button > 0) return;
     const host = (event.target as Element | null)?.closest<HTMLElement>(HOSTS);
     if (!host || (host as HTMLButtonElement).disabled) return;

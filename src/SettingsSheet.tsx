@@ -8,6 +8,7 @@ import { getNoteStrip, setNoteStrip } from "./notePrefs";
 import { refreshLocalData, resetLocalData } from "./cache";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { fetchSenninEnabled, SENNIN_LINK_URL } from "./senninLink";
+import { getDesign, setDesign } from "./design";
 import type { Me } from "./types";
 
 // 設定（LINE の設定画面のように、項目をグループ分けして表示する）
@@ -160,6 +161,27 @@ export function SettingsSheet({
       <div className="section-label flush">
         <span>表示</span>
       </div>
+      <div className="page-card">
+        <label className="page-row">
+          <span className="row-label">
+            <span className="option-icon">
+              <Icon name="star" size={18} />
+            </span>
+            新しいデザイン（マテリアル）
+          </span>
+          <input
+            type="checkbox"
+            className="switch"
+            checked={getDesign() === "material"}
+            onChange={(e) => {
+              // 見た目を全部切り替えるため、いったん読み直す（オフで以前のデザインに戻る）
+              setDesign(e.target.checked ? "material" : "classic");
+              window.location.reload();
+            }}
+          />
+        </label>
+      </div>
+      <p className="notice center small">オフにすると、以前のデザインに戻ります。</p>
       <div className="page-card">
         <label className="page-row">
           <span className="row-label">

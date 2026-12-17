@@ -10,6 +10,7 @@ import { refreshPush } from "./push";
 import { NotifyPrompt } from "./NotifyPrompt";
 import { SenninLinkPrompt } from "./SenninLinkPrompt";
 import { fetchSenninEnabled, shouldAskSenninLink } from "./senninLink";
+import { getDesign } from "./design";
 import { OpenChatSheet } from "./OpenChatSheet";
 import { YouTubeSheet } from "./YouTubeSheet";
 import { BoardSheet } from "./BoardSheet";
@@ -320,7 +321,7 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
               loadingIds={loadingIds}
             />
           )}
-          {tab === "talk" && (
+          {tab === "talk" && getDesign() === "material" && (
             <button className="m3-fab" onClick={() => setShowNew(true)} aria-label="新規トーク">
               <Icon name="compose" size={22} />
               <span>新規トーク</span>
@@ -527,7 +528,7 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
         />
       )}
       {notice && (
-        <div className="m3-snackbar" role="status" aria-live="polite">
+        <div className={getDesign() === "material" ? "m3-snackbar" : "toast"} role="status" aria-live="polite">
           {notice}
         </div>
       )}

@@ -1,3 +1,78 @@
+/* SoraChat — Material Design 3 の色・形・影のトークン */
+:root {
+  color-scheme: light;
+  /* 背景の層：bg は画面、panel はサイドバー・シート、bg-soft は検索欄・入力欄・ナビゲーションバー */
+  --bg: #ffffff;
+  --bg-soft: #f0f4f9;
+  --panel: #ffffff;
+  --raised: #e9eef6;
+  --line: #e1e3e1;
+  --outline: #747775;
+  --text: #1f1f1f;
+  --muted: #5f6368;
+  /* primary（主要な操作・選択中の色） */
+  --accent: #0b57d0;
+  --accent-ink: #0b57d0;
+  --on-accent: #ffffff;
+  /* 吹き出し（自分は primary container、相手は surface container） */
+  --mine: #d3e3fd;
+  --mine-text: #041e49;
+  --bubble-in: #f0f4f9;
+  --bubble-in-text: #1f1f1f;
+  --chat-bg: #f8fafd;
+  /* 2 番目の操作（tonal）・エラー・バッジ・通知の帯 */
+  --tonal: #d3e3fd;
+  --tonal-text: #041e49;
+  --danger: #b3261e;
+  --badge: #b3261e;
+  --badge-ink: #ffffff;
+  --snack-bg: #313033;
+  --snack-text: #f4eff4;
+  --scrim: rgba(0, 0, 0, 0.32);
+  /* 影（Material の高さ 1〜3） */
+  --shadow: 0 1px 2px rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+  --elev-1: 0 1px 2px rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+  --elev-2: 0 1px 2px rgba(60, 64, 67, 0.3), 0 2px 6px 2px rgba(60, 64, 67, 0.15);
+  --elev-3: 0 1px 3px rgba(60, 64, 67, 0.3), 0 4px 8px 3px rgba(60, 64, 67, 0.15);
+  /* 動き（Material の emphasized 系の曲線） */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.2, 0, 0, 1);
+  --m3-motion: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #131314;
+  --bg-soft: #1e1f20;
+  --panel: #1e1f20;
+  --raised: #2a2c2e;
+  --line: #3c4043;
+  --outline: #8e918f;
+  --text: #e3e3e3;
+  --muted: #c4c7c5;
+  --accent: #a8c7fa;
+  --accent-ink: #a8c7fa;
+  --on-accent: #062e6f;
+  --mine: #0842a0;
+  --mine-text: #d3e3fd;
+  --bubble-in: #2b2d2f;
+  --bubble-in-text: #e3e3e3;
+  --chat-bg: #111214;
+  --tonal: #0842a0;
+  --tonal-text: #d3e3fd;
+  --danger: #f2b8b5;
+  --badge: #a8c7fa;
+  --badge-ink: #062e6f;
+  --snack-bg: #e3e3e3;
+  --snack-text: #1f1f1f;
+  --scrim: rgba(0, 0, 0, 0.5);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 1px 3px 1px rgba(0, 0, 0, 0.3);
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 1px 3px 1px rgba(0, 0, 0, 0.3);
+  --elev-2: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 6px 2px rgba(0, 0, 0, 0.3);
+  --elev-3: 0 1px 3px rgba(0, 0, 0, 0.5), 0 4px 8px 3px rgba(0, 0, 0, 0.3);
+}
+
+
 /* SoraChat — Material Design 3 の部品の見た目
    styles.css の後に読み込み、部品の見た目を上書きする。レイアウトの仕組み（has-chat・サイドバー・タブ）は変えない。
    ・角丸：ボタンは完全な丸（999px）、シートとダイアログは 28px、入力欄の枠は 4px（Google のサインインと同じ）
@@ -519,3 +594,44 @@ html[data-kb="open"] .m3-fab { display: none; }
 .intro-dot { width: 8px; height: 8px; border-radius: 4px; background: var(--outline); opacity: 0.45; }
 .intro-dot.on { width: 24px; opacity: 1; background: var(--accent); }
 .intro-next { height: 48px; border-radius: 999px; font-size: 16px; font-weight: 500; }
+
+/* ================= 第2段：チャット画面・友だち・設定の仕上げ（Material の上部バー・チップ・本文の書式） ================= */
+
+/* チャットの上部バー（Material の上部アプリバー：背景と同じ面、下の線なし、タイトルは左寄せ） */
+.chat-head {
+  min-height: 64px;
+  padding: 0 8px;
+  background: var(--panel);
+  border-bottom: 0;
+  box-shadow: none;
+}
+.chat-head .head-who strong { font-size: 16px; font-weight: 500; letter-spacing: 0.01em; }
+.chat-head .head-who small, .chat-head .head-who .muted { font-size: 12px; }
+
+/* 日付のラベル（Material のアシストチップ：平らな面、本文より小さい文字） */
+.dm-divider span {
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+/* 注記（補足の文）：中央揃えをやめ、リストの下に置く書式にする */
+.page .notice, .page .notice.center {
+  margin: 8px 20px 0;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* 一覧（友だち・トーク）の文字：太さを抑え、補足は本文より小さく */
+.row-text strong { font-size: 16px; font-weight: 500; }
+.row-text small { font-size: 14px; color: var(--muted); }
+.more-list button { min-height: 56px; }
+
+/* 下の固定の入力欄とナビゲーションバーの境目：線ではなく面の色で分ける */
+.app.has-chat .sidebar { background: var(--bg-soft); }

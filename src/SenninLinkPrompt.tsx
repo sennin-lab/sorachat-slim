@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, post } from "./api";
-import { RobotFace } from "./robot";
+import { getDesign } from "./design";
 import { SENNIN_LINK_URL, snoozeSenninLink } from "./senninLink";
 import type { Me } from "./types";
 
@@ -9,6 +9,7 @@ import type { Me } from "./types";
 export function SenninLinkPrompt({ onHidden, onLater }: { onHidden: (me: Me) => void; onLater: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const classic = getDesign() === "classic";
 
   const link = () => {
     setBusy(true);
@@ -31,24 +32,40 @@ export function SenninLinkPrompt({ onHidden, onLater }: { onHidden: (me: Me) => 
     onLater();
   };
 
+  if (classic) {
+    // 以前のデザイン：通知の確認と同じ見た目（アイコンなし）
+    return (
+      <div className="sheet-backdrop notify-backdrop" role="presentation">
+        <div className="notify-modal" role="dialog" aria-modal="true" aria-labelledby="sennin-link-title">
+          <h2 id="sennin-link-title">仙人アカウントを連携しますか？</h2>
+          <p>連携すると、次回から仙人アカウントでかんたんにログインできます。連携は「設定」からいつでもできます。</p>
+          {message && <p className="notice error center">{message}</p>}
+          <button className="btn-primary wide" onClick={link} disabled={busy}>
+            {busy ? "移動中…" : "連携する"}
+          </button>
+          <button className="btn-text" onClick={later} disabled={busy}>
+            次回表示する
+          </button>
+          <button className="btn-text" onClick={() => void hideForever()} disabled={busy}>
+            今後表示しない
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="m3-scrim" role="presentation">
       <div className="m3-dialog sennin-link-dialog" role="dialog" aria-modal="true" aria-labelledby="sennin-link-title">
-        <span className="m3-dialog-mark" aria-hidden="true">
-          <RobotFace />
-        </span>
         <h2 id="sennin-link-title" className="m3-dialog-title">
           仙人アカウントを連携しますか？
         </h2>
-        <p className="m3-dialog-text">
-          連携すると、次回から仙人アカウントでかんたんにログインできます。連携は「設定」からいつでもできます。
-        </p>
+        <p className="m3-dialog-text">連携すると、次回から仙人アカウントでかんたんにログインできます。連携は「設定」からいつでもできます。</p>
         {message && <p className="m3-error">{message}</p>}
         <div className="m3-dialog-actions sennin-link-actions">
           <button className="btn-text sennin-link-never" onClick={() => void hideForever()} disabled={busy}>
             今後表示しない
           </button>
-          <span className="m3-dialog-spacer" />
           <button className="btn-text" onClick={later} disabled={busy}>
             次回表示する
           </button>
