@@ -167,7 +167,7 @@ export function SettingsSheet({
             <span className="option-icon">
               <Icon name="star" size={18} />
             </span>
-            新しいデザイン（マテリアル）
+            マテリアルデザインを使う
           </span>
           <input
             type="checkbox"

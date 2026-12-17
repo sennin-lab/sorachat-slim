@@ -21,8 +21,8 @@
   --bubble-in-text: #1f1f1f;
   --chat-bg: #f8fafd;
   /* 2 番目の操作（tonal）・エラー・バッジ・通知の帯 */
-  --tonal: #d3e3fd;
-  --tonal-text: #041e49;
+  --tonal: #c2e7ff;
+  --tonal-text: #001d35;
   --danger: #b3261e;
   --badge: #b3261e;
   --badge-ink: #ffffff;
@@ -58,8 +58,8 @@
   --bubble-in: #2b2d2f;
   --bubble-in-text: #e3e3e3;
   --chat-bg: #111214;
-  --tonal: #0842a0;
-  --tonal-text: #d3e3fd;
+  --tonal: #004a77;
+  --tonal-text: #c2e7ff;
   --danger: #f2b8b5;
   --badge: #a8c7fa;
   --badge-ink: #062e6f;
@@ -635,3 +635,29 @@ html[data-kb="open"] .m3-fab { display: none; }
 
 /* 下の固定の入力欄とナビゲーションバーの境目：線ではなく面の色で分ける */
 .app.has-chat .sidebar { background: var(--bg-soft); }
+
+/* ================= Google らしさ：4色の点（Google のロゴの色）と、淡い青の面 ================= */
+/* 見出しの前に、Google のロゴと同じ4色（青・赤・黄・緑）の点を出す */
+.tab-title::before,
+.intro-brand::before,
+.m3-auth-title::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 10px;
+  vertical-align: 1px;
+  border-radius: 50%;
+  background: conic-gradient(#4285f4 0 25%, #ea4335 0 50%, #fbbc04 0 75%, #34a853 0);
+}
+.m3-auth-title::before { display: none; }
+.m3-auth-title.small::before { display: none; }
+
+/* 検索欄は Google の検索バーのように、白い面に薄い影 */
+.search-field { background: var(--panel); box-shadow: var(--elev-1); }
+.search-field:focus-within { box-shadow: var(--elev-2); }
+
+/* 一覧の選んだ項目・未読は、淡い青で示す（Google Chat の見た目） */
+.conv.active { background: var(--tonal); }
+.conv.active .conv-top strong, .conv.active .preview { color: var(--tonal-text); }
+.badge-count { background: #0b57d0; color: #ffffff; }

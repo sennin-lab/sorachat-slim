@@ -1,5 +1,5 @@
 // デザインの切り替え。
-// 「マテリアル」（既定）は material.css を読み込み、「以前のデザイン」は元の styles.css だけで表示する。
+// 既定は「以前のデザイン」（元の styles.css だけで表示）。「マテリアル」を選んだ人にだけ material.css を読み込む。
 // material.css は文字列として取り込み、選ばれているときだけ <style> を追加するので、
 // 以前のデザインに戻すと、マテリアル用の見た目は一切残らない。
 import materialCss from "./material.css?inline";
@@ -11,9 +11,9 @@ const STYLE_ID = "sorachat-material";
 
 export function getDesign(): Design {
   try {
-    return window.localStorage.getItem(KEY) === "classic" ? "classic" : "material";
+    return window.localStorage.getItem(KEY) === "material" ? "material" : "classic";
   } catch {
-    return "material";
+    return "classic";
   }
 }
 
