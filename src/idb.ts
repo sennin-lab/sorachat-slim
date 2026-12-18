@@ -8,6 +8,9 @@ const DB_VERSION = 3;
 export type StoreName = "kv" | "avatars" | "stamps" | "packs";
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+
+// 古い版の接続が開いたままだと、版を上げたときの open がブロックされて、永遠に終わらない
+export class IdbBlockedError extends Error {}
 let privatePromise: Promise<boolean> | null = null;
 
 const openDb = (): Promise<IDBDatabase> => {
@@ -25,7 +28,13 @@ const openDb = (): Promise<IDBDatabase> => {
         if (!db.objectStoreNames.contains("stamps")) db.createObjectStore("stamps");
         if (!db.objectStoreNames.contains("packs")) db.createObjectStore("packs");
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onblocked = () => reject(new IdbBlockedError("IndexedDB blocked"));
+      req.onsuccess = () => {
+        const db = req.result;
+        // 次に版を上げるとき、このタブの古い接続が邪魔をしないように、閉じるよう伝える
+        db.onversionchange = () => db.close();
+        resolve(db);
+      };
       req.onerror = () => reject(req.error);
     }).catch((err) => {
       dbPromise = null;
@@ -45,8 +54,9 @@ export const isPrivateBrowsing = (): Promise<boolean> => {
       if (!("indexedDB" in self)) return true;
       try {
         await openDb();
-      } catch {
-        return true;
+      } catch (err) {
+        // ブロックされただけなら、非公開ブラウズとはみなさない（判定を続ける）
+        if (!(err instanceof IdbBlockedError)) return true;
       }
       const fs = (self as unknown as { webkitRequestFileSystem?: (type: number, size: number, ok: () => void, err: () => void) => void })
         .webkitRequestFileSystem;

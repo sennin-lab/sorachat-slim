@@ -23,7 +23,9 @@ export default function App() {
   const [privateMode, setPrivateMode] = useState<boolean | null>(null);
   useEffect(() => {
     let alive = true;
-    void isPrivateBrowsing().then((value) => {
+    // 判定が4秒以上かかったら、止めずに通常どおり開く（読み込み画面のまま動かなくなるのを防ぐ）
+    const timeout = new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 4000));
+    void Promise.race([isPrivateBrowsing(), timeout]).then((value) => {
       if (alive) setPrivateMode(value);
     });
     return () => {
