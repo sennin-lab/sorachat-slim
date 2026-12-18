@@ -61,7 +61,8 @@ const TAB_PATH: Record<Tab, string> = { talk: "/home", friends: "/friends", more
 // 仙人アカウントの連携の結果（?sennin_link=ok|error&msg=…）。読んだら一度だけ出す
 function readSenninLinkNotice(): string | null {
   const params = new URLSearchParams(window.location.search);
-  const result = params.get("sennin_link");
+  // ポイント連携（sennin_points）の戻りも、同じ形で出す
+  const result = params.get("sennin_link") ?? params.get("sennin_points");
   if (!result) return null;
   const msg = params.get("msg") ?? "";
   if (result === "ok") return msg || "仙人アカウントを連携しました。";

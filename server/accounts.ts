@@ -8,6 +8,7 @@ import { friendIdsOf, friendshipOf } from "./friends.js";
 import { avatarVersionOf } from "./avatarVersion.js";
 import { disableAi, enableAi } from "./senninai.js";
 import { sb } from "./supabase.js";
+import { saveSenninPointsGrant } from "./senninPoints.js";
 import { befriendTeam } from "./team.js";
 import { requestIp, manualIp, isIpBanned } from "./ipBans.js";
 
@@ -347,12 +348,16 @@ accounts.get("/auth/sennin/callback", async (req, res) => {
   const parts = String(req.cookies?.sc_oauth ?? "").split(".");
   const [state, verifier] = parts;
   const linkUserId = parts[2] === "link" ? (parts[3] ?? "") : "";
+  // ポイント連携（points.<ユーザーID>）：ポイントを使う許可をもらい、更新トークンを暗号化して保存する
+  const pointsUserId = parts[2] === "points" ? (parts[3] ?? "") : "";
   // 連携のときは、結果をアプリの上に出す（ログイン画面のエラーにはしない）
   const fail = (message: string) => {
     res.clearCookie("sc_oauth", cookieBase);
-    const query = linkUserId
-      ? `sennin_link=error&msg=${encodeURIComponent(message)}`
-      : `auth_error=${encodeURIComponent(message)}`;
+    const query = pointsUserId
+      ? `sennin_points=error&msg=${encodeURIComponent(message)}`
+      : linkUserId
+        ? `sennin_link=error&msg=${encodeURIComponent(message)}`
+        : `auth_error=${encodeURIComponent(message)}`;
     res.redirect(`${config.appOrigin}/?${query}`);
   };
   if (typeof req.query.error === "string") {
@@ -367,6 +372,19 @@ accounts.get("/auth/sennin/callback", async (req, res) => {
   }
   try {
     const tokenData = await exchangeSenninCode(code, verifier);
+    if (pointsUserId) {
+      const current = await sessionUserId(req.cookies?.[SESSION_COOKIE]);
+      if (current !== pointsUserId) {
+        throw new SenninError("ログインしているアカウントが変わったため、連携できませんでした。もう一度お試しください。");
+      }
+      if (typeof tokenData.refresh_token !== "string") {
+        throw new SenninError("ポイントの連携に必要な情報を受け取れませんでした。");
+      }
+      await saveSenninPointsGrant(pointsUserId, tokenData.refresh_token);
+      res.clearCookie("sc_oauth", cookieBase);
+      res.redirect(`${config.appOrigin}/?sennin_points=ok&msg=${encodeURIComponent("ポイントを使えるように連携しました。")}`);
+      return;
+    }
     const profile = await fetchSenninProfile(tokenData.access_token);
     if (linkUserId) {
       // 連携を始めた人と、いまログインしている人が同じかを確かめる（別の人の画面で連携されないように）

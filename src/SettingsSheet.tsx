@@ -8,6 +8,7 @@ import { getNoteStrip, setNoteStrip } from "./notePrefs";
 import { refreshLocalData, resetLocalData } from "./cache";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { fetchSenninEnabled, SENNIN_LINK_URL } from "./senninLink";
+import { SenninAccountCard } from "./SenninAccountCard";
 import { getDesign, setDesign } from "./design";
 import type { Me } from "./types";
 
@@ -278,6 +279,15 @@ export function SettingsSheet({
         グループでは「/senninai add」で参加し、「/senninai ask 質問」で質問できます（「太郎のことどう思う？」のように人について聞くことも）。
         話しかけた内容は、AIの応答のために外部サービス（UserLocal）へ送られます。オフにすると一覧から消えます。
       </p>
+
+      {me.sennin && (
+        <>
+          <div className="section-label flush">
+            <span>仙人アカウント</span>
+          </div>
+          <SenninAccountCard />
+        </>
+      )}
 
       {(me.sennin || senninOn) && (
         <>

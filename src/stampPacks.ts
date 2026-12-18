@@ -124,6 +124,9 @@ export async function packItemUrl(packId: string, itemId: string): Promise<strin
   return url;
 }
 
+// 保存してあるパックすべて（購入の有無を問わない）
+export const allStoredPacks = () => loadAll();
+
 // 一覧に出してよいパック（購入済み かつ 保存済み）
 export async function usablePacks(): Promise<StoredPack[]> {
   const packs = await loadAll();

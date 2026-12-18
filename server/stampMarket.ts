@@ -11,6 +11,7 @@ import { z } from "zod";
 import { currentUserId, requireAuth } from "./auth.js";
 import { config, stampMarketConfig as market } from "./config.js";
 import { sb } from "./supabase.js";
+import { adjustPoints, idempotencyKey, PointsError } from "./senninPoints.js";
 
 export const stampMarket = Router();
 stampMarket.use("/stamp-market", requireAuth);
@@ -70,33 +71,6 @@ async function findPack(id: string): Promise<PackMeta | null> {
   if (cached) return cached;
   // 一覧になければ、最新の一覧をもう一度取る（登録直後のパック）
   return (await allPacks(true)).find((p) => p.id === id) ?? null;
-}
-
-// ---- 仙人アカウントのポイント ----
-
-async function pointsCall(op: "spend" | "grant", senninId: string, amount: number, reason: string, key: string) {
-  const { clientId, clientSecret } = config.sennin;
-  if (!market.pointsUrl || !clientId || !clientSecret) throw new MarketError(503, "ポイントの仕組みが設定されていません。");
-  const res: globalThis.Response = await fetch(`${market.pointsUrl}/${op}`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`
-    },
-    body: JSON.stringify({ user_id: senninId, amount, reason, idempotency_key: key }),
-    signal: AbortSignal.timeout(15_000)
-  }).catch(() => {
-    throw new MarketError(502, "ポイントの仕組みに接続できませんでした。");
-  });
-  if (op === "spend" && res.status === 402) throw new MarketError(402, "ポイントが足りません。");
-  // 同じ購入の処理が仙人アカウント側で済んでいる（409）ときは、成功扱いにしない（返金のあとに無料で手に入るのを防ぐ）
-  if (op === "spend" && res.status === 409) {
-    throw new MarketError(409, "この購入は処理中です。少し待ってからもう一度お試しください。");
-  }
-  if (!res.ok) {
-    console.error(`[stamp-market] points/${op} が失敗しました: status=${res.status}`);
-    throw new MarketError(502, "ポイントの処理に失敗しました。時間をおいてもう一度お試しください。");
-  }
 }
 
 async function senninIdOf(userId: string): Promise<string | null> {
@@ -276,6 +250,7 @@ stampMarket.get("/stamp-market/authors/:id", async (req, res, next) => {
     const ownedSet = new Set((owned ?? []).map((r) => (r as { pack_id: string }).pack_id));
     res.set("Cache-Control", "no-store");
     res.json({
+      cdnUrl: market.cdnUrl,
       author: { id: authorId, name: (author as { display_name: string }).display_name },
       packs: packs.map(({ seller_id, ...pack }) => ({
         ...pack,
@@ -301,7 +276,7 @@ stampMarket.get("/stamp-market/me", async (_req, res, next) => {
   }
 });
 
-// 購入：仙人アカウントのポイントを消費して、購入の記録を作る
+// 購入：仙人アカウントのポイントを減算（adjust）してから、購入の記録を作る
 stampMarket.post("/stamp-market/packs/:id/purchase", async (req, res, next) => {
   try {
     const me = currentUserId(res);
@@ -312,30 +287,24 @@ stampMarket.post("/stamp-market/packs/:id/purchase", async (req, res, next) => {
       res.json({ ok: true, owned: true });
       return;
     }
-    const senninId = await senninIdOf(me);
-    if (!senninId) throw new MarketError(403, "仙人アカウントと連携してから購入してください。");
-
     const isSeller = pack.seller_id === me;
     const free = pack.price <= 0 || isSeller;
-    const purchaseKey = `stamp-purchase:${pack.id}:${senninId}`;
-    if (!free) await pointsCall("spend", senninId, pack.price, `スタンプ購入: ${pack.name}`, purchaseKey);
+    const key = idempotencyKey("stamp-purchase", pack.id, me);
+    if (!free) await adjustPoints(me, -pack.price, `スタンプ購入: ${pack.name}`, key);
 
     const { error } = await sb.from("sc_stamp_purchases").insert({ pack_id: pack.id, user_id: me, price: free ? 0 : pack.price });
     if (error && error.code !== "23505") {
-      // 記録できなかったときは、引いたポイントを戻す（同じ購入の取り消しは idempotency_key で一度だけ）
-      if (!free) await pointsCall("grant", senninId, pack.price, `スタンプ購入の取り消し: ${pack.name}`, `${purchaseKey}:refund`).catch(() => undefined);
+      // 記録できなかったら、引いたポイントを戻す（戻しも同じ購入の一部として、別のキーで一度だけ）
+      if (!free) await adjustPoints(me, pack.price, `スタンプ購入の取り消し: ${pack.name}`, `${key}r`).catch((e) => console.error("[stamp-market] 返金に失敗", e));
       throw new MarketError(500, "購入の記録に失敗しました。ポイントは戻しました。");
     }
 
-    // 販売者へ入金（割合は設定で決める）
+    // 販売者へ入金（割合は設定。販売者がポイントを連携しているときだけ）
     const share = Math.floor((pack.price * market.sellerPercent) / 100);
     if (!free && share > 0) {
-      const sellerSenninId = await senninIdOf(pack.seller_id);
-      if (sellerSenninId) {
-        await pointsCall("grant", sellerSenninId, share, `スタンプ販売: ${pack.name}`, `stamp-sale:${pack.id}:${me}`).catch((err) =>
-          console.error("[stamp-market] 販売者への入金に失敗しました", err)
-        );
-      }
+      await adjustPoints(pack.seller_id, share, `スタンプ販売: ${pack.name}`, idempotencyKey("stamp-sale", pack.id, me)).catch((err) =>
+        console.error("[stamp-market] 販売者への入金をスキップしました", err instanceof Error ? err.message : err)
+      );
     }
     res.json({ ok: true, owned: true });
   } catch (error) {
@@ -374,7 +343,9 @@ const sellSchema = z.object({
         id: z.string().regex(/^[a-z0-9_-]{1,40}$/),
         name: z.string().trim().min(1).max(20),
         mime: z.enum(["image/webp", "image/png", "image/jpeg", "image/gif"]),
-        data: z.string().min(4).max(ITEM_DATA_CHARS)
+        data: z.string().min(4).max(ITEM_DATA_CHARS),
+        // 見本（小さく縮めた画像。暗号化しないで公開する）
+        preview: z.string().min(4).max(110_000).optional()
       })
     )
     .min(1)
@@ -417,6 +388,10 @@ stampMarket.post("/stamp-market/packs", async (req, res, next) => {
 stampMarket.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
   if (error instanceof MarketError) {
     res.status(error.status).json({ error: error.message });
+    return;
+  }
+  if (error instanceof PointsError) {
+    res.status(error.status).json({ error: error.message, code: error.code });
     return;
   }
   next(error);

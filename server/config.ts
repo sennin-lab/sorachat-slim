@@ -18,6 +18,8 @@ const env = (name: string): string => {
 
 // 仙人アカウントの場所（例: https://account.example.com）。末尾のスラッシュは取り除く
 const senninBase = env("SENNIN_BASE_URL").replace(/\/+$/, "");
+// 仙人アカウントの API の場所（ポイント・残高）。OAuth の場所とは別に、ここから /api/v1/* を呼ぶ
+export const senninApiBase = senninBase;
 
 // 仙人アカウントの各URL。個別の環境変数があればそれを使い、なければ SENNIN_BASE_URL から決める
 const senninUrl = (override: string, path: string) => {
@@ -81,6 +83,8 @@ export const config = {
     scope: senninScope,
     // ログイン（仙人アカウントで続行）で要求する許可
     loginScope: senninScope,
+    // ポイント連携で要求する許可。points:write は仙人アカウントの管理者が、このアプリに付与してから使える
+    pointsScope: env("SENNIN_POINTS_SCOPE") || "profile points:read points:write",
   },
   // senninai（AIチャット）とクイズの回答元。GROQ_API_KEY があれば Groq を使い、なければ従来の senninai API（SENNIN_AI_URL）を使う
   groq: {
@@ -129,8 +133,6 @@ export const stampMarketConfig = {
   internalToken: env("STAMP_MARKET_INTERNAL_TOKEN"),
   // 画像を配る CDN の場所（Cloudflare の経由で Workers に届く独自ドメイン）。アプリはここから暗号化された画像を取る
   cdnUrl: env("STAMP_MARKET_CDN_URL").replace(/\/+$/, ""),
-  // 仙人アカウントのポイントの窓口（例: https://account.example.com/api/v1/points）。空なら SENNIN_BASE_URL から決める
-  pointsUrl: env("SENNIN_POINTS_URL").replace(/\/+$/, "") || (senninBase ? `${senninBase}/api/v1/points` : ""),
   // 販売したとき、販売者に入るポイントの割合（％）。既定は 0（入らない）。決めてから変更してください
   sellerPercent: Math.min(100, Math.max(0, Math.floor(Number(env("STAMP_SELLER_PERCENT") || 0)) || 0))
 };

@@ -39,3 +39,32 @@ export async function toStampImage(file: File): Promise<StampImageData> {
   }
   throw new Error(`「${file.name}」を300KB以下にできませんでした。別の画像を選んでください。`);
 }
+
+// 見本（一覧・詳細で誰にでも見せる小さい画像）。暗号化しない。80KB 以下の WebP を base64 で返す
+export async function toStampPreview(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new Error(`「${file.name}」を開けませんでした。`);
+  });
+  try {
+    let maxSide = 160;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("この端末では見本を作れません。");
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.8, 0.65, 0.5]) {
+        const blob = await encode(canvas, "image/webp", quality);
+        if (blob && blob.type === "image/webp" && blob.size <= 80 * 1024) {
+          return bytesToB64(new Uint8Array(await blob.arrayBuffer()));
+        }
+      }
+      maxSide = Math.round(maxSide * 0.8);
+    }
+    throw new Error(`「${file.name}」の見本を作れませんでした。`);
+  } finally {
+    bitmap.close();
+  }
+}
