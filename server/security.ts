@@ -12,10 +12,9 @@
 // ・crypto.ts      … メッセージ本文の暗号化（AES-256-GCM）
 // ・realtime.ts    … WebSocket の接続元（同じ接続元のみ許可）とトークン確認
 import express, { type Express } from "express";
-import { stampMarketConfig as market } from "./config.js";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
-import { config } from "./config.js";
+import { config, stampMarketConfig as market } from "./config.js";
 
 // プロキシを何段信用するか（X-Forwarded-For の最後の1つを使う）
 export const TRUST_PROXY_HOPS = 1;
@@ -30,6 +29,16 @@ export const cookieBase = {
   secure: config.nodeEnv === "production",
   path: "/"
 };
+
+// Supabase のリアルタイム接続先（https と wss の両方）
+function supabaseOrigins(): string[] {
+  try {
+    const url = new URL(config.supabaseUrl);
+    return [url.origin, `wss://${url.host}`];
+  } catch {
+    return [];
+  }
+}
 
 // スタンプ画像の CDN（設定があれば、その origin だけ許可する）
 function stampCdnOrigins(): string[] {
@@ -49,7 +58,8 @@ export function applySecurity(app: Express) {
         directives: {
           "img-src": ["'self'", "data:", "blob:", "https://i.ytimg.com", ...stampCdnOrigins()],
           // スタンプの暗号化された画像（CDN）を取りに行く先
-          "connect-src": ["'self'", ...stampCdnOrigins()],
+          // 自分の Supabase（リアルタイムの接続）と、スタンプの CDN だけを許可する（helmet の既定 'self' に加える）
+          "connect-src": ["'self'", ...supabaseOrigins(), ...stampCdnOrigins()],
           // 動画の埋め込み。src/YouTubeSheet.tsx の EMBED_ORIGIN と揃える
           "frame-src": ["'self'", "https://www.youtube-nocookie.com"]
         }
