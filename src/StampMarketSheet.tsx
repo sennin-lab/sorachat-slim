@@ -1,0 +1,608 @@
+// スタンプショップ（全画面）：一覧・商品詳細・作者ページ・出品ページ
+// 見た目は Sennin Account デザインシステム（Material Design 3）に合わせる（shop.css）。
+import { useCallback, useEffect, useMemo, useState } from "react";
+import "./shop.css";
+import { ApiError, api, post } from "./api";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { Icon } from "./Icon";
+import { toStampImage, type StampImageData } from "./stampImage";
+import { downloadPack, markPurchased, packItemUrl, pendingPacks, usablePacks } from "./stampPacks";
+
+type Rating = { average: number; count: number };
+type ShopPack = {
+  id: string;
+  name: string;
+  description?: string;
+  price: number;
+  version: number;
+  seller_name: string;
+  items: { id: string; name: string }[];
+  owned: boolean;
+  mine: boolean;
+  rating: Rating;
+};
+type Detail = ShopPack & { sellerId: string; sellerName: string; myReview: { rating: number; comment: string } | null };
+type Review = { name: string; rating: number; comment: string; createdAt: string };
+type Route = { name: "list" } | { name: "detail"; id: string } | { name: "author"; id: string } | { name: "upload" };
+
+const titleOf = (route: Route) => (route.name === "list" ? "スタンプショップ" : route.name === "upload" ? "出品する" : route.name === "author" ? "作者" : "商品");
+
+export function StampMarketSheet({ senninLinked, onClose }: { senninLinked: boolean; onClose: () => void }) {
+  const [stack, setStack] = useState<Route[]>([{ name: "list" }]);
+  const route = stack[stack.length - 1];
+  const [snack, setSnack] = useState("");
+  const { stored, refresh: refreshStored } = useStored();
+
+  const push = (next: Route) => setStack((s) => [...s, next]);
+  const back = () => (stack.length > 1 ? setStack((s) => s.slice(0, -1)) : onClose());
+  const notify = useCallback((text: string) => setSnack(text), []);
+
+  useEffect(() => {
+    if (!snack) return;
+    const timer = window.setTimeout(() => setSnack(""), 3200);
+    return () => window.clearTimeout(timer);
+  }, [snack]);
+
+  return (
+    <div className="shop-root shop-page" role="dialog" aria-label={titleOf(route)}>
+      <header className="shop-topbar">
+        <button type="button" className="shop-icon-btn" onClick={back} aria-label="戻る">
+          <Icon name="back" size={24} />
+        </button>
+        <h1 className="shop-title">{titleOf(route)}</h1>
+      </header>
+      <main className="shop-main">
+        {route.name === "list" && (
+          <ListPage stored={stored} onOpen={(id) => push({ name: "detail", id })} />
+        )}
+        {route.name === "detail" && (
+          <DetailPage
+            key={route.id}
+            id={route.id}
+            senninLinked={senninLinked}
+            stored={stored}
+            onOpenAuthor={(id) => push({ name: "author", id })}
+            onChanged={refreshStored}
+            onNotice={notify}
+          />
+        )}
+        {route.name === "author" && (
+          <AuthorPage key={route.id} id={route.id} stored={stored} onOpen={(id) => push({ name: "detail", id })} />
+        )}
+        {route.name === "upload" && (
+          <UploadPage
+            senninLinked={senninLinked}
+            onPublished={(id, name) => {
+              notify(`「${name}」を出品しました。`);
+              // 出品のあとは商品ページへ。戻ると一覧に戻る
+              setStack((s) => [...s.slice(0, -1), { name: "detail", id }]);
+            }}
+          />
+        )}
+      </main>
+      {route.name === "list" && senninLinked && (
+        <button type="button" className="shop-fab" onClick={() => push({ name: "upload" })}>
+          <Icon name="plus" size={20} />
+          出品する
+        </button>
+      )}
+      {snack && (
+        <div className="shop-snack" role="status">
+          {snack}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 端末に保存済みのパック（ready）と、購入済みで未保存（pending）
+function useStored() {
+  const [stored, setStored] = useState<Record<string, "ready" | "pending">>({});
+  const refresh = useCallback(async () => {
+    const next: Record<string, "ready" | "pending"> = {};
+    for (const p of await pendingPacks()) next[p.id] = "pending";
+    for (const p of await usablePacks()) next[p.id] = "ready";
+    setStored(next);
+  }, []);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  return { stored, refresh };
+}
+
+// 星（平均を四捨五入して 5 つ）
+function Stars({ value }: { value: number }) {
+  const full = Math.round(value);
+  return (
+    <span className="shop-stars" aria-label={`評価 ${value} / 5`}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <span key={n} className={n <= full ? "" : "off"}>
+          ★
+        </span>
+      ))}
+    </span>
+  );
+}
+
+// 画像（買って端末に保存したものだけ本物を出す。それ以外は枠）
+function ShopThumb({ packId, itemId, ready }: { packId: string; itemId?: string; ready: boolean }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ready || !itemId) {
+      setSrc(null);
+      return;
+    }
+    let alive = true;
+    void packItemUrl(packId, itemId)
+      .then((url) => alive && setSrc(url))
+      .catch(() => alive && setSrc(null));
+    return () => {
+      alive = false;
+    };
+  }, [packId, itemId, ready]);
+  if (!src) {
+    return (
+      <span className="shop-thumb-empty" aria-hidden="true">
+        <Icon name="store" size={32} />
+      </span>
+    );
+  }
+  return <img className="shop-thumb" src={src} alt="" />;
+}
+
+function PackCard({ pack, ready, index, onOpen }: { pack: ShopPack; ready: boolean; index: number; onOpen: (id: string) => void }) {
+  return (
+    <button
+      type="button"
+      className="shop-card shop-rise"
+      style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}
+      onClick={() => onOpen(pack.id)}
+    >
+      <span className="shop-card-media">
+        <ShopThumb packId={pack.id} itemId={pack.items[0]?.id} ready={ready && pack.owned} />
+      </span>
+      <span className="shop-card-body">
+        <span className="shop-card-name">{pack.name}</span>
+        <span className="shop-card-author">{pack.seller_name}</span>
+        <span className="shop-meta">
+          <Stars value={pack.rating.average} />
+          <span className="shop-price" style={{ fontSize: 14 }}>
+            {pack.price > 0 ? `${pack.price}pt` : "無料"}
+          </span>
+        </span>
+      </span>
+    </button>
+  );
+}
+
+type SortKey = "new" | "rating" | "cheap";
+
+function ListPage({ stored, onOpen }: { stored: Record<string, "ready" | "pending">; onOpen: (id: string) => void }) {
+  const [packs, setPacks] = useState<ShopPack[] | null>(null);
+  const [error, setError] = useState("");
+  const [sort, setSort] = useState<SortKey>("new");
+
+  useEffect(() => {
+    api<{ packs: ShopPack[] }>("/api/stamp-market/packs")
+      .then((d) => setPacks(d.packs))
+      .catch((e) => setError(e instanceof ApiError ? e.message : "一覧を読めませんでした。"));
+  }, []);
+
+  const sorted = useMemo(() => {
+    if (!packs) return null;
+    const list = [...packs];
+    if (sort === "rating") list.sort((a, b) => b.rating.average - a.rating.average || b.rating.count - a.rating.count);
+    if (sort === "cheap") list.sort((a, b) => a.price - b.price);
+    return list;
+  }, [packs, sort]);
+
+  return (
+    <>
+      <div className="shop-chips" role="tablist" aria-label="並べ替え">
+        {(
+          [
+            ["new", "新着"],
+            ["rating", "評価順"],
+            ["cheap", "価格の安い順"]
+          ] as [SortKey, string][]
+        ).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={sort === key} className={`shop-chip${sort === key ? " is-on" : ""}`} onClick={() => setSort(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {error && <p className="shop-error">{error}</p>}
+      {sorted === null && !error && <div className="shop-progress" aria-label="読み込み中" />}
+      {sorted && sorted.length === 0 && <div className="shop-empty">まだスタンプがありません。「出品する」から最初の一つを出せます。</div>}
+      {sorted && sorted.length > 0 && (
+        <div className="shop-grid">
+          {sorted.map((pack, i) => (
+            <PackCard key={pack.id} pack={pack} ready={stored[pack.id] === "ready"} index={i} onOpen={onOpen} />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function DetailPage({
+  id,
+  senninLinked,
+  stored,
+  onOpenAuthor,
+  onChanged,
+  onNotice
+}: {
+  id: string;
+  senninLinked: boolean;
+  stored: Record<string, "ready" | "pending">;
+  onOpenAuthor: (id: string) => void;
+  onChanged: () => Promise<void>;
+  onNotice: (text: string) => void;
+}) {
+  const [pack, setPack] = useState<Detail | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    api<Detail>(`/api/stamp-market/packs/${id}`)
+      .then(setPack)
+      .catch((e) => setError(e instanceof ApiError ? e.message : "商品を読めませんでした。"));
+  }, [id, reload]);
+
+  const state = stored[id];
+
+  const buy = async () => {
+    if (!pack) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/stamp-market/packs/${pack.id}/purchase`, post());
+      await markPurchased(pack.id, pack.name);
+      await downloadPack(pack.id);
+      await onChanged();
+      onNotice(`「${pack.name}」を手に入れました。スタンプの一覧から使えます。`);
+      setReload((n) => n + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "購入できませんでした。");
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  };
+
+  const download = async () => {
+    if (!pack) return;
+    setBusy(true);
+    setError("");
+    try {
+      await downloadPack(pack.id);
+      await onChanged();
+      onNotice(`「${pack.name}」をダウンロードしました。`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "ダウンロードできませんでした。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (error && !pack) return <p className="shop-error">{error}</p>;
+  if (!pack) return <div className="shop-progress" aria-label="読み込み中" />;
+
+  return (
+    <>
+      <section className="shop-hero shop-rise">
+        <div className="shop-hero-media">
+          <ShopThumb packId={pack.id} itemId={pack.items[0]?.id} ready={state === "ready"} />
+        </div>
+        <h2 className="shop-headline">{pack.name}</h2>
+        <button type="button" className="shop-author-link" onClick={() => onOpenAuthor(pack.sellerId)}>
+          {pack.sellerName} の商品一覧
+        </button>
+        <div className="shop-meta" style={{ justifyContent: "flex-start", gap: 12 }}>
+          <Stars value={pack.rating.average} />
+          <span className="shop-rating-text">
+            {pack.rating.count > 0 ? `${pack.rating.average.toFixed(1)}（${pack.rating.count}件）` : "まだ評価がありません"}
+          </span>
+        </div>
+      </section>
+
+      {error && <p className="shop-error">{error}</p>}
+
+      <section className="shop-buy-row" aria-label="購入">
+        <span className="shop-price">{pack.price > 0 ? `${pack.price} ポイント` : "無料"}</span>
+        {pack.mine ? (
+          <span className="shop-pill">あなたの商品</span>
+        ) : pack.owned ? (
+          state === "ready" ? (
+            <span className="shop-pill ok">使えます</span>
+          ) : (
+            <button type="button" className="shop-btn filled" disabled={busy} onClick={() => void download()}>
+              <Icon name="download" size={18} />
+              {busy ? "ダウンロード中…" : "ダウンロード"}
+            </button>
+          )
+        ) : (
+          <button type="button" className="shop-btn filled" disabled={!senninLinked || busy} onClick={() => setConfirm(true)}>
+            {pack.price > 0 ? "購入する" : "入手する"}
+          </button>
+        )}
+      </section>
+      {!senninLinked && !pack.owned && <p className="shop-muted" style={{ marginTop: 8 }}>購入には、仙人アカウントとの連携が必要です。</p>}
+
+      <section className="shop-section">
+        <h2>紹介</h2>
+        {pack.description ? <p className="shop-prose">{pack.description}</p> : <p className="shop-muted">紹介文はありません。</p>}
+      </section>
+
+      <section className="shop-section">
+        <h2>スタンプ一覧（{pack.items.length}枚）</h2>
+        <div className="shop-stamp-grid">
+          {pack.items.map((item) => (
+            <div key={item.id} className="shop-stamp-tile">
+              <span className="media">
+                <ShopThumb packId={pack.id} itemId={item.id} ready={state === "ready"} />
+              </span>
+              <small>{item.name}</small>
+            </div>
+          ))}
+        </div>
+        {!pack.owned && <p className="shop-muted" style={{ marginTop: 8 }}>購入すると画像が見られるようになります。</p>}
+      </section>
+
+      <ReviewSection pack={pack} onPosted={() => setReload((n) => n + 1)} onNotice={onNotice} />
+
+      {confirm && (
+        <ConfirmDialog
+          title="購入の確認"
+          message={pack.price > 0 ? `${pack.price}ポイントを使って「${pack.name}」を買います。よろしいですか？` : `「${pack.name}」を入手します。`}
+          confirmLabel={pack.price > 0 ? "購入する" : "入手する"}
+          busy={busy}
+          onConfirm={() => void buy()}
+          onCancel={() => setConfirm(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function ReviewSection({ pack, onPosted, onNotice }: { pack: Detail; onPosted: () => void; onNotice: (text: string) => void }) {
+  const [reviews, setReviews] = useState<Review[] | null>(null);
+  const [rating, setRating] = useState(pack.myReview?.rating ?? 0);
+  const [comment, setComment] = useState(pack.myReview?.comment ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api<{ reviews: Review[] }>(`/api/stamp-market/packs/${pack.id}/reviews`)
+      .then((d) => setReviews(d.reviews))
+      .catch(() => setReviews([]));
+  }, [pack.id, pack.myReview]);
+
+  const canReview = pack.owned && !pack.mine;
+
+  const submit = async () => {
+    if (rating < 1) return setError("星を選んでください。");
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/stamp-market/packs/${pack.id}/reviews`, post({ rating, comment: comment.trim() }));
+      onNotice("評価を投稿しました。");
+      onPosted();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "投稿できませんでした。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="shop-section" aria-label="評価とコメント">
+      <h2>評価・コメント</h2>
+      <div className="shop-review-summary">
+        <span className="shop-review-score">{pack.rating.count > 0 ? pack.rating.average.toFixed(1) : "–"}</span>
+        <div>
+          <Stars value={pack.rating.average} />
+          <div className="shop-rating-text" style={{ color: "inherit" }}>
+            {pack.rating.count}件の評価
+          </div>
+        </div>
+      </div>
+
+      {canReview && (
+        <div className="shop-panel" style={{ marginTop: 16 }}>
+          <h2>{pack.myReview ? "あなたの評価を直す" : "この商品を評価する"}</h2>
+          <div className="shop-star-pick" role="group" aria-label="星の数">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button key={n} type="button" aria-pressed={rating >= n} aria-label={`${n}つ星`} onClick={() => setRating(n)}>
+                ★
+              </button>
+            ))}
+          </div>
+          <label className="shop-field">
+            <textarea value={comment} maxLength={300} onChange={(e) => setComment(e.target.value)} placeholder=" " />
+            <span>コメント（300文字まで）</span>
+          </label>
+          {error && <p className="shop-error">{error}</p>}
+          <button type="button" className="shop-btn filled" disabled={busy || rating < 1} onClick={() => void submit()}>
+            {busy ? "投稿中…" : "評価を投稿"}
+          </button>
+        </div>
+      )}
+
+      {reviews === null && <div className="shop-progress" aria-label="読み込み中" style={{ marginTop: 12 }} />}
+      {reviews && reviews.length === 0 && <p className="shop-muted" style={{ marginTop: 12 }}>まだコメントはありません。</p>}
+      {reviews?.map((r, i) => (
+        <article key={`${r.name}-${i}`} className="shop-review">
+          <div className="shop-review-head">
+            <strong style={{ fontWeight: 500 }}>{r.name}</strong>
+            <Stars value={r.rating} />
+          </div>
+          <span className="shop-muted">{new Date(r.createdAt).toLocaleDateString("ja-JP")}</span>
+          {r.comment && <p style={{ marginTop: 6 }}>{r.comment}</p>}
+        </article>
+      ))}
+    </section>
+  );
+}
+
+function AuthorPage({ id, stored, onOpen }: { id: string; stored: Record<string, "ready" | "pending">; onOpen: (id: string) => void }) {
+  const [data, setData] = useState<{ author: { id: string; name: string }; packs: ShopPack[] } | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api<{ author: { id: string; name: string }; packs: ShopPack[] }>(`/api/stamp-market/authors/${id}`)
+      .then(setData)
+      .catch((e) => setError(e instanceof ApiError ? e.message : "作者を読めませんでした。"));
+  }, [id]);
+
+  if (error) return <p className="shop-error">{error}</p>;
+  if (!data) return <div className="shop-progress" aria-label="読み込み中" />;
+  return (
+    <>
+      <section className="shop-author-head shop-rise">
+        <span className="shop-avatar" aria-hidden="true">
+          {data.author.name.slice(0, 1)}
+        </span>
+        <div>
+          <h2 className="shop-headline" style={{ fontSize: 24, lineHeight: "32px" }}>
+            {data.author.name}
+          </h2>
+          <span className="shop-muted">{data.packs.length}件の商品</span>
+        </div>
+      </section>
+      <section className="shop-section">
+        {data.packs.length === 0 ? (
+          <div className="shop-empty">まだ商品がありません。</div>
+        ) : (
+          <div className="shop-grid">
+            {data.packs.map((pack, i) => (
+              <PackCard key={pack.id} pack={pack} ready={stored[pack.id] === "ready"} index={i} onOpen={onOpen} />
+            ))}
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+// 出品：画像は端末で縮めて（1枚 300KB まで）送る。サーバーが暗号化して保存する
+function UploadPage({ senninLinked, onPublished }: { senninLinked: boolean; onPublished: (id: string, name: string) => void }) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [price, setPrice] = useState("0");
+  const [images, setImages] = useState<(StampImageData & { label: string; preview: string })[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const pick = async (files: FileList | null) => {
+    if (!files) return;
+    setError("");
+    const picked = [...files].slice(0, 20 - images.length);
+    const next: (StampImageData & { label: string; preview: string })[] = [];
+    for (const file of picked) {
+      try {
+        const data = await toStampImage(file);
+        next.push({ ...data, label: file.name.replace(/\.[^.]+$/, "").slice(0, 20) || "スタンプ", preview: URL.createObjectURL(data.blob) });
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "画像を変換できませんでした。");
+      }
+    }
+    setImages((cur) => [...cur, ...next]);
+  };
+
+  const submit = async () => {
+    const priceNumber = Number(price);
+    if (!name.trim()) return setError("名前を入力してください。");
+    if (!Number.isInteger(priceNumber) || priceNumber < 0 || priceNumber > 10000) return setError("価格は0〜10000ポイントの整数で入力してください。");
+    if (images.length === 0) return setError("画像を1枚以上選んでください。");
+    setBusy(true);
+    setError("");
+    try {
+      const created = await api<{ id: string; name: string }>(
+        "/api/stamp-market/packs",
+        post({
+          name: name.trim(),
+          description: description.trim(),
+          price: priceNumber,
+          items: images.map((img, i) => ({
+            id: `s${String(i + 1).padStart(2, "0")}`,
+            name: img.label.trim() || `スタンプ${i + 1}`,
+            mime: img.mime,
+            data: img.base64
+          }))
+        })
+      );
+      onPublished(created.id, created.name);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "出品できませんでした。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const disabled = !senninLinked || busy;
+
+  return (
+    <>
+      {!senninLinked && <p className="shop-note">出品には、仙人アカウントとの連携が必要です。</p>}
+      <section className="shop-panel">
+        <h2>基本情報</h2>
+        <label className="shop-field">
+          <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} disabled={disabled} placeholder=" " />
+          <span>商品名（40文字まで）</span>
+        </label>
+        <label className="shop-field">
+          <textarea value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} disabled={disabled} placeholder=" " />
+          <span>紹介文（500文字まで）</span>
+        </label>
+        <label className="shop-field">
+          <input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} disabled={disabled} placeholder=" " />
+          <span>価格（ポイント・0で無料）</span>
+          <small className="shop-help">0〜10000ポイント</small>
+        </label>
+      </section>
+
+      <section className="shop-panel">
+        <h2>画像（最大20枚・静止画）</h2>
+        <p className="shop-muted" style={{ marginTop: 0 }}>端末で縮めて、1枚 300KB 以下の WebP にします。GIF は1コマ目だけになります。</p>
+        <label className="shop-btn outlined" style={{ cursor: disabled || images.length >= 20 ? "default" : "pointer" }}>
+          <Icon name="image" size={18} />
+          画像を選ぶ
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            disabled={disabled || images.length >= 20}
+            onChange={(e) => void pick(e.target.files)}
+          />
+        </label>
+        <div className="shop-items" style={{ marginTop: 16 }}>
+          {images.map((img, i) => (
+            <div key={img.preview} className="shop-item-row">
+              <img src={img.preview} alt="" />
+              <input
+                value={img.label}
+                maxLength={20}
+                disabled={busy}
+                onChange={(e) => setImages((cur) => cur.map((c, j) => (j === i ? { ...c, label: e.target.value } : c)))}
+              />
+              <span className="shop-muted">{Math.round(img.size / 1024)}KB</span>
+              <button type="button" className="shop-btn danger small" disabled={busy} onClick={() => setImages((cur) => cur.filter((_, j) => j !== i))}>
+                削除
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {error && <p className="shop-error">{error}</p>}
+      <button type="button" className="shop-btn filled block" disabled={disabled || images.length === 0} onClick={() => void submit()}>
+        {busy ? "出品しています…" : "出品する"}
+      </button>
+    </>
+  );
+}

@@ -1,0 +1,423 @@
+// スタンプマーケット（購入・販売・鍵の配布）。画像そのものは Workers（stamp-market-worker）が持つ。
+//
+// 安全の考え方
+// ・鍵（パックの復号キー）は「購入した人」か「チャットで送られてきた人」だけに渡す。
+// ・鍵は no-store で返し、CDN には載せない。暗号化された画像だけが CDN に載る。
+// ・購入のポイント消費は仙人アカウント側で行う。二重に引かれないよう、同じ購入には同じ idempotency_key を付ける。
+// ・販売者のポイント入金は STAMP_SELLER_PERCENT の割合で行う（既定 0）。
+import { randomUUID } from "node:crypto";
+import { Router, type NextFunction, type Request, type Response } from "express";
+import { z } from "zod";
+import { currentUserId, requireAuth } from "./auth.js";
+import { config, stampMarketConfig as market } from "./config.js";
+import { sb } from "./supabase.js";
+
+export const stampMarket = Router();
+stampMarket.use("/stamp-market", requireAuth);
+
+export const PACK_REF = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/([a-z0-9_-]{1,40})$/;
+const MAX_PACK_PRICE = 10000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_ITEMS = 20;
+const ITEM_DATA_CHARS = 420_000; // base64 で 300KB 強（1枚 300KB まで）
+
+class MarketError extends Error {
+  constructor(
+    public status: number,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
+type PackMeta = {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  seller_id: string;
+  seller_name: string;
+  version: number;
+  items: { id: string; name: string }[];
+};
+
+// ---- Workers との通信 ----
+
+async function worker(path: string, init: RequestInit = {}): Promise<globalThis.Response> {
+  if (!market.workerUrl || !market.internalToken) throw new MarketError(503, "スタンプマーケットは準備中です。");
+  return fetch(`${market.workerUrl}${path}`, {
+    ...init,
+    headers: { authorization: `Bearer ${market.internalToken}`, "content-type": "application/json", ...(init.headers ?? {}) },
+    signal: AbortSignal.timeout(20_000)
+  }).catch(() => {
+    throw new MarketError(502, "スタンプの保存先に接続できませんでした。");
+  });
+}
+
+let listCache: { at: number; packs: PackMeta[] } | null = null;
+// 一覧は60秒だけ覚える（購入や送信の確認のたびに保存先へ行かないように）
+async function allPacks(force = false): Promise<PackMeta[]> {
+  if (!force && listCache && Date.now() - listCache.at < 60_000) return listCache.packs;
+  const res = await worker("/v1/internal/packs");
+  if (!res.ok) throw new MarketError(502, "スタンプ一覧を読めませんでした。");
+  const data = (await res.json()) as { packs: PackMeta[] };
+  listCache = { at: Date.now(), packs: data.packs };
+  return data.packs;
+}
+
+async function findPack(id: string): Promise<PackMeta | null> {
+  const cached = (await allPacks()).find((p) => p.id === id);
+  if (cached) return cached;
+  // 一覧になければ、最新の一覧をもう一度取る（登録直後のパック）
+  return (await allPacks(true)).find((p) => p.id === id) ?? null;
+}
+
+// ---- 仙人アカウントのポイント ----
+
+async function pointsCall(op: "spend" | "grant", senninId: string, amount: number, reason: string, key: string) {
+  const { clientId, clientSecret } = config.sennin;
+  if (!market.pointsUrl || !clientId || !clientSecret) throw new MarketError(503, "ポイントの仕組みが設定されていません。");
+  const res: globalThis.Response = await fetch(`${market.pointsUrl}/${op}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`
+    },
+    body: JSON.stringify({ user_id: senninId, amount, reason, idempotency_key: key }),
+    signal: AbortSignal.timeout(15_000)
+  }).catch(() => {
+    throw new MarketError(502, "ポイントの仕組みに接続できませんでした。");
+  });
+  if (op === "spend" && res.status === 402) throw new MarketError(402, "ポイントが足りません。");
+  // 同じ購入の処理が仙人アカウント側で済んでいる（409）ときは、成功扱いにしない（返金のあとに無料で手に入るのを防ぐ）
+  if (op === "spend" && res.status === 409) {
+    throw new MarketError(409, "この購入は処理中です。少し待ってからもう一度お試しください。");
+  }
+  if (!res.ok) {
+    console.error(`[stamp-market] points/${op} が失敗しました: status=${res.status}`);
+    throw new MarketError(502, "ポイントの処理に失敗しました。時間をおいてもう一度お試しください。");
+  }
+}
+
+async function senninIdOf(userId: string): Promise<string | null> {
+  const { data } = await sb.from("sc_users").select("sennin_id").eq("id", userId).maybeSingle();
+  return (data as { sennin_id: string | null } | null)?.sennin_id ?? null;
+}
+
+async function ownsPack(userId: string, packId: string): Promise<boolean> {
+  const { data } = await sb.from("sc_stamp_purchases").select("pack_id").eq("pack_id", packId).eq("user_id", userId).maybeSingle();
+  return Boolean(data);
+}
+
+async function receivedPack(userId: string, packId: string): Promise<boolean> {
+  const { data } = await sb.from("sc_stamp_grants").select("pack_id").eq("pack_id", packId).eq("user_id", userId).maybeSingle();
+  return Boolean(data);
+}
+
+// ---- 送信のときの確認（dm.ts から呼ぶ） ----
+
+// "パックID/画像ID" の形なら、その参照を返す。普通のスタンプ（番号だけ）なら null
+export function parseStampRef(stampId: string): { packId: string; itemId: string } | null {
+  const m = PACK_REF.exec(stampId);
+  return m ? { packId: m[1], itemId: m[2] } : null;
+}
+
+// 送ってよいか。購入していて、そのパックに入っている画像だけ送れる
+export async function checkStampRef(userId: string, ref: { packId: string; itemId: string }): Promise<"ok" | "forbidden" | "missing"> {
+  const pack = await findPack(ref.packId);
+  if (!pack || !pack.items.some((i) => i.id === ref.itemId)) return "missing";
+  if (!(await ownsPack(userId, ref.packId))) return "forbidden";
+  return "ok";
+}
+
+// 送ったチャットの相手（自分以外）に、鍵を受け取る許可を出す。送信の前に呼ぶ（受け取る人が取りに行く前に許可を出しておくため）
+export async function grantStampPack(packId: string, userIds: string[]): Promise<void> {
+  const rows = [...new Set(userIds)].map((user_id) => ({ pack_id: packId, user_id }));
+  if (rows.length === 0) return;
+  const { error } = await sb.from("sc_stamp_grants").upsert(rows, { onConflict: "pack_id,user_id", ignoreDuplicates: true });
+  if (error) console.error("[stamp-market] 送付の許可を保存できませんでした", error.message);
+}
+
+// ---- 経路 ----
+
+// 評価の集計（パックごとの平均と件数）
+async function ratingsFor(packIds: string[]): Promise<Map<string, { average: number; count: number }>> {
+  const out = new Map<string, { average: number; count: number }>();
+  if (packIds.length === 0) return out;
+  const { data } = await sb.from("sc_stamp_reviews").select("pack_id, rating").in("pack_id", packIds);
+  const sums = new Map<string, { total: number; count: number }>();
+  for (const row of (data ?? []) as { pack_id: string; rating: number }[]) {
+    const cur = sums.get(row.pack_id) ?? { total: 0, count: 0 };
+    cur.total += row.rating;
+    cur.count += 1;
+    sums.set(row.pack_id, cur);
+  }
+  for (const [id, v] of sums) out.set(id, { average: Math.round((v.total / v.count) * 10) / 10, count: v.count });
+  return out;
+}
+
+// 一覧（販売者のIDは出さない）。買えるか・持っているか・評価を、この人向けに付ける
+stampMarket.get("/stamp-market/packs", async (_req, res, next) => {
+  try {
+    const me = currentUserId(res);
+    const packs = await allPacks();
+    const { data } = await sb.from("sc_stamp_purchases").select("pack_id").eq("user_id", me);
+    const owned = new Set((data ?? []).map((r) => (r as { pack_id: string }).pack_id));
+    const ratings = await ratingsFor(packs.map((p) => p.id));
+    res.set("Cache-Control", "no-store");
+    res.json({
+      cdnUrl: market.cdnUrl,
+      packs: packs.map(({ seller_id, ...pack }) => ({
+        ...pack,
+        owned: owned.has(pack.id),
+        mine: seller_id === me,
+        rating: ratings.get(pack.id) ?? { average: 0, count: 0 }
+      }))
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 商品詳細（紹介・画像の一覧・評価・自分の評価）
+stampMarket.get("/stamp-market/packs/:id", async (req, res, next) => {
+  try {
+    const me = currentUserId(res);
+    const packId = String(req.params.id);
+    if (!UUID.test(packId)) throw new MarketError(404, "商品が見つかりません。");
+    const pack = await findPack(packId);
+    if (!pack) throw new MarketError(404, "商品が見つかりません。");
+    const owned = await ownsPack(me, packId);
+    const ratings = await ratingsFor([packId]);
+    const { data: mine } = await sb.from("sc_stamp_reviews").select("rating, comment").eq("pack_id", packId).eq("user_id", me).maybeSingle();
+    const { data: seller } = await sb.from("sc_users").select("display_name").eq("id", pack.seller_id).maybeSingle();
+    const { seller_id, ...rest } = pack;
+    res.set("Cache-Control", "no-store");
+    res.json({
+      ...rest,
+      sellerName: (seller as { display_name?: string } | null)?.display_name ?? pack.seller_name,
+      sellerId: seller_id,
+      owned,
+      mine: seller_id === me,
+      rating: ratings.get(packId) ?? { average: 0, count: 0 },
+      myReview: (mine as { rating: number; comment: string } | null) ?? null,
+      cdnUrl: market.cdnUrl
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 評価の一覧（新しい順・名前付き）
+stampMarket.get("/stamp-market/packs/:id/reviews", async (req, res, next) => {
+  try {
+    const packId = String(req.params.id);
+    if (!UUID.test(packId)) throw new MarketError(404, "商品が見つかりません。");
+    const { data } = await sb
+      .from("sc_stamp_reviews")
+      .select("user_id, rating, comment, created_at")
+      .eq("pack_id", packId)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    const rows = (data ?? []) as { user_id: string; rating: number; comment: string; created_at: string }[];
+    const ids = [...new Set(rows.map((r) => r.user_id))];
+    const names = new Map<string, string>();
+    if (ids.length) {
+      const { data: users } = await sb.from("sc_users").select("id, display_name").in("id", ids);
+      for (const u of (users ?? []) as { id: string; display_name: string }[]) names.set(u.id, u.display_name);
+    }
+    res.set("Cache-Control", "no-store");
+    res.json({
+      reviews: rows.map((r) => ({ name: names.get(r.user_id) ?? "ユーザー", rating: r.rating, comment: r.comment, createdAt: r.created_at }))
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 評価の投稿（購入した人だけ。自分の商品には付けられない。付け直しできる）
+const reviewSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().trim().max(300)
+});
+stampMarket.post("/stamp-market/packs/:id/reviews", async (req, res, next) => {
+  try {
+    const me = currentUserId(res);
+    const packId = String(req.params.id);
+    if (!UUID.test(packId)) throw new MarketError(404, "商品が見つかりません。");
+    const pack = await findPack(packId);
+    if (!pack) throw new MarketError(404, "商品が見つかりません。");
+    if (pack.seller_id === me) throw new MarketError(403, "自分の商品には評価を付けられません。");
+    if (!(await ownsPack(me, packId))) throw new MarketError(403, "購入した人だけが評価できます。");
+    const parsed = reviewSchema.safeParse(req.body);
+    if (!parsed.success) throw new MarketError(400, "評価は1〜5、コメントは300文字までです。");
+    const { error } = await sb.from("sc_stamp_reviews").upsert(
+      { pack_id: packId, user_id: me, rating: parsed.data.rating, comment: parsed.data.comment, updated_at: new Date().toISOString() },
+      { onConflict: "pack_id,user_id" }
+    );
+    if (error) throw new MarketError(500, "評価を保存できませんでした。");
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 作者ページ：作者の名前と、その人の商品
+stampMarket.get("/stamp-market/authors/:id", async (req, res, next) => {
+  try {
+    const authorId = String(req.params.id);
+    if (!UUID.test(authorId)) throw new MarketError(404, "作者が見つかりません。");
+    const { data: author } = await sb.from("sc_users").select("id, display_name").eq("id", authorId).maybeSingle();
+    if (!author) throw new MarketError(404, "作者が見つかりません。");
+    const packs = (await allPacks()).filter((p) => p.seller_id === authorId);
+    const ratings = await ratingsFor(packs.map((p) => p.id));
+    const me = currentUserId(res);
+    const { data: owned } = await sb.from("sc_stamp_purchases").select("pack_id").eq("user_id", me);
+    const ownedSet = new Set((owned ?? []).map((r) => (r as { pack_id: string }).pack_id));
+    res.set("Cache-Control", "no-store");
+    res.json({
+      author: { id: authorId, name: (author as { display_name: string }).display_name },
+      packs: packs.map(({ seller_id, ...pack }) => ({
+        ...pack,
+        owned: ownedSet.has(pack.id),
+        mine: seller_id === me,
+        rating: ratings.get(pack.id) ?? { average: 0, count: 0 }
+      }))
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 購入した人のパック一覧（ダウンロードの状態は端末側で持つ）
+stampMarket.get("/stamp-market/me", async (_req, res, next) => {
+  try {
+    const me = currentUserId(res);
+    const { data } = await sb.from("sc_stamp_purchases").select("pack_id").eq("user_id", me);
+    res.set("Cache-Control", "no-store");
+    res.json({ owned: (data ?? []).map((r) => (r as { pack_id: string }).pack_id) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 購入：仙人アカウントのポイントを消費して、購入の記録を作る
+stampMarket.post("/stamp-market/packs/:id/purchase", async (req, res, next) => {
+  try {
+    const me = currentUserId(res);
+    const packId = String(req.params.id);
+    const pack = await findPack(packId);
+    if (!pack) throw new MarketError(404, "スタンプが見つかりません。");
+    if (await ownsPack(me, packId)) {
+      res.json({ ok: true, owned: true });
+      return;
+    }
+    const senninId = await senninIdOf(me);
+    if (!senninId) throw new MarketError(403, "仙人アカウントと連携してから購入してください。");
+
+    const isSeller = pack.seller_id === me;
+    const free = pack.price <= 0 || isSeller;
+    const purchaseKey = `stamp-purchase:${pack.id}:${senninId}`;
+    if (!free) await pointsCall("spend", senninId, pack.price, `スタンプ購入: ${pack.name}`, purchaseKey);
+
+    const { error } = await sb.from("sc_stamp_purchases").insert({ pack_id: pack.id, user_id: me, price: free ? 0 : pack.price });
+    if (error && error.code !== "23505") {
+      // 記録できなかったときは、引いたポイントを戻す（同じ購入の取り消しは idempotency_key で一度だけ）
+      if (!free) await pointsCall("grant", senninId, pack.price, `スタンプ購入の取り消し: ${pack.name}`, `${purchaseKey}:refund`).catch(() => undefined);
+      throw new MarketError(500, "購入の記録に失敗しました。ポイントは戻しました。");
+    }
+
+    // 販売者へ入金（割合は設定で決める）
+    const share = Math.floor((pack.price * market.sellerPercent) / 100);
+    if (!free && share > 0) {
+      const sellerSenninId = await senninIdOf(pack.seller_id);
+      if (sellerSenninId) {
+        await pointsCall("grant", sellerSenninId, share, `スタンプ販売: ${pack.name}`, `stamp-sale:${pack.id}:${me}`).catch((err) =>
+          console.error("[stamp-market] 販売者への入金に失敗しました", err)
+        );
+      }
+    }
+    res.json({ ok: true, owned: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 鍵：購入した人、またはチャットで送られてきた人だけ。鍵は保存しない（no-store）
+stampMarket.get("/stamp-market/packs/:id/key", async (req, res, next) => {
+  try {
+    const me = currentUserId(res);
+    const packId = String(req.params.id);
+    if (!/^[0-9a-f-]{36}$/i.test(packId)) throw new MarketError(404, "スタンプが見つかりません。");
+    const allowed = (await ownsPack(me, packId)) || (await receivedPack(me, packId));
+    if (!allowed) throw new MarketError(403, "このスタンプを使う権利がありません。購入するか、送ってもらってください。");
+    const pack = await findPack(packId);
+    if (!pack) throw new MarketError(404, "スタンプが見つかりません。");
+    const keyRes = await worker(`/v1/internal/packs/${packId}/key`);
+    if (!keyRes.ok) throw new MarketError(502, "スタンプを読めませんでした。");
+    const data = (await keyRes.json()) as { id: string; name: string; version: number; key: string };
+    res.set("Cache-Control", "no-store");
+    res.json({ id: data.id, name: data.name, version: data.version, key: data.key, cdnUrl: market.cdnUrl });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 販売：仙人アカウントと連携している人なら、画像を暗号化して登録できる。画像は1枚 300KB まで
+const sellSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  description: z.string().trim().max(500).optional().default(""),
+  price: z.number().int().min(0).max(MAX_PACK_PRICE),
+  items: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[a-z0-9_-]{1,40}$/),
+        name: z.string().trim().min(1).max(20),
+        mime: z.enum(["image/webp", "image/png", "image/jpeg", "image/gif"]),
+        data: z.string().min(4).max(ITEM_DATA_CHARS)
+      })
+    )
+    .min(1)
+    .max(MAX_ITEMS)
+});
+
+stampMarket.post("/stamp-market/packs", async (req, res, next) => {
+  try {
+    const me = currentUserId(res);
+    const parsed = sellSchema.safeParse(req.body);
+    if (!parsed.success) throw new MarketError(400, "内容が正しくありません（画像は1枚 300KB まで・最大20枚）。");
+    const senninId = await senninIdOf(me);
+    if (!senninId) throw new MarketError(403, "仙人アカウントと連携してから販売してください。");
+    const { data: profile } = await sb.from("sc_users").select("display_name").eq("id", me).maybeSingle();
+    const id = randomUUID();
+    const created = await worker("/v1/internal/packs", {
+      method: "POST",
+      body: JSON.stringify({
+        id,
+        name: parsed.data.name,
+        description: parsed.data.description,
+        price: parsed.data.price,
+        sellerId: me,
+        sellerName: String((profile as { display_name?: string } | null)?.display_name ?? "ユーザー").slice(0, 60),
+        items: parsed.data.items
+      })
+    });
+    if (!created.ok) {
+      const body = (await created.json().catch(() => ({}))) as { error?: string };
+      throw new MarketError(created.status === 409 ? 409 : 502, body.error ?? "登録できませんでした。");
+    }
+    listCache = null;
+    res.status(201).json({ id, name: parsed.data.name, price: parsed.data.price });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// このルーターのエラーは、画面に出せる文言の JSON にする
+stampMarket.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (error instanceof MarketError) {
+    res.status(error.status).json({ error: error.message });
+    return;
+  }
+  next(error);
+});

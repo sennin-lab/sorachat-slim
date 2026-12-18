@@ -3,9 +3,9 @@
 // 非公開ブラウズ（プライベートモード）では保存しない（閉じると消えるため、通信量だけ増えてしまう）。
 
 const DB_NAME = "sorachat";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
-export type StoreName = "kv" | "avatars" | "stamps";
+export type StoreName = "kv" | "avatars" | "stamps" | "packs";
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 let privatePromise: Promise<boolean> | null = null;
@@ -23,6 +23,7 @@ const openDb = (): Promise<IDBDatabase> => {
         if (!db.objectStoreNames.contains("kv")) db.createObjectStore("kv");
         if (!db.objectStoreNames.contains("avatars")) db.createObjectStore("avatars");
         if (!db.objectStoreNames.contains("stamps")) db.createObjectStore("stamps");
+        if (!db.objectStoreNames.contains("packs")) db.createObjectStore("packs");
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -37,13 +38,29 @@ const openDb = (): Promise<IDBDatabase> => {
 // 非公開ブラウズかどうか（一度調べたら結果を使い回す）
 // ・IndexedDB を開けない（古い Firefox / Safari の非公開モード）
 // ・保存領域の上限が極端に小さい（Chrome のシークレットモードは約120MB）
+// ・Chrome 系のシークレットモードは、ファイルシステムAPIが使えない（通常のウィンドウでは使える）
 export const isPrivateBrowsing = (): Promise<boolean> => {
   if (!privatePromise) {
     privatePromise = (async () => {
+      if (!("indexedDB" in self)) return true;
       try {
         await openDb();
       } catch {
         return true;
+      }
+      const fs = (self as unknown as { webkitRequestFileSystem?: (type: number, size: number, ok: () => void, err: () => void) => void })
+        .webkitRequestFileSystem;
+      if (fs) {
+        const blocked = await new Promise<boolean>((resolve) => {
+          const timer = window.setTimeout(() => resolve(false), 1500);
+          try {
+            fs(0, 1, () => (window.clearTimeout(timer), resolve(false)), () => (window.clearTimeout(timer), resolve(true)));
+          } catch {
+            window.clearTimeout(timer);
+            resolve(true);
+          }
+        });
+        if (blocked) return true;
       }
       try {
         const estimate = await navigator.storage?.estimate();
@@ -116,4 +133,10 @@ export async function idbClear(store: StoreName): Promise<void> {
   } catch {
     return;
   }
+}
+
+// スタンプマーケットの保存は「保存できたかどうか」を確かめたいので、失敗を投げる版を使う
+export async function idbPutOrThrow(store: StoreName, key: string, value: unknown): Promise<void> {
+  if (await isPrivateBrowsing()) throw new Error("PRIVATE");
+  await run(store, "readwrite", (os) => os.put(value, key));
 }

@@ -3263,3 +3263,123 @@ button.profile-avatar { padding: 0; font: inherit; color: inherit; }
 .memo-editing button { border: 0; background: none; color: inherit; text-decoration: underline; font: inherit; }
 .memo-row-icon { width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; background: rgba(127, 127, 127, 0.15); flex: 0 0 auto; }
 .admin-search-panel { display: flex; flex-direction: column; gap: 10px; }
+
+/* ---- スタンプマーケット ---- */
+.private-screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+  background: var(--bg, #fff);
+  color: var(--text, #111);
+}
+.private-title {
+  font-size: 22px;
+}
+.stamp-error {
+  color: #c0392b;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.stamp-pack {
+  margin-top: 12px;
+}
+.stamp-pack-title {
+  font-size: 14px;
+  margin: 8px 0 4px;
+}
+.stamp-pack-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.market-sheet {
+  max-height: 88dvh;
+  overflow-y: auto;
+}
+.market-note,
+.market-notice {
+  font-size: 13px;
+  margin: 6px 0;
+}
+.market-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+.market-tabs button {
+  flex: 1;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+}
+.market-tabs button.is-on {
+  opacity: 1;
+  font-weight: 600;
+}
+.market-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.market-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(127, 127, 127, 0.1);
+}
+.market-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.market-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.08);
+  flex: none;
+}
+.market-badge {
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.2);
+}
+.market-sell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.market-sell-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.market-sell-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.market-sell-item img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  flex: none;
+}
+.market-sell-item input {
+  flex: 1;
+  min-width: 0;
+}

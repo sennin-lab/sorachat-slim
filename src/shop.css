@@ -1,0 +1,677 @@
+/* スタンプショップ：Sennin Account デザインシステム仕様（Material Design 3）のトークンと部品。
+   .shop-root の中だけに効く（アプリの他の画面は変えない）。 */
+.shop-root {
+  --primary: #0b57d0;
+  --on-primary: #ffffff;
+  --primary-c: #d3e3fd;
+  --on-primary-c: #041e49;
+  --secondary-c: #dae2f9;
+  --on-secondary-c: #131c2b;
+  --surface: #f9f9ff;
+  --s-lowest: #ffffff;
+  --s-low: #f3f3fa;
+  --s-cont: #ededf4;
+  --s-high: #e7e8ee;
+  --s-highest: #e2e2e9;
+  --on-surface: #191c20;
+  --on-surface-v: #44474e;
+  --outline: #74777f;
+  --outline-v: #c4c6d0;
+  --error: #ba1a1a;
+  --error-c: #ffdad6;
+  --on-error-c: #410002;
+  --success: #146c2e;
+  --success-c: #c4eed0;
+  --on-success-c: #072711;
+  --warn-c: #ffdfa6;
+  --on-warn-c: #271900;
+  --inverse: #2e3036;
+  --on-inverse: #f0f0f7;
+  --scrim: rgba(0, 0, 0, 0.32);
+  --r-xs: 4px;
+  --r-s: 8px;
+  --r-m: 12px;
+  --r-l: 16px;
+  --r-xl: 28px;
+  --r-full: 100px;
+  --elev1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px 1px rgba(0, 0, 0, 0.15);
+  --elev3: 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 8px 3px rgba(0, 0, 0, 0.15);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --t-short: 200ms;
+  --t-mid: 350ms;
+
+  font-family: Roboto, "Noto Sans JP", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.25px;
+  color: var(--on-surface);
+}
+@media (prefers-color-scheme: dark) {
+  .shop-root {
+    --primary: #a8c7fa;
+    --on-primary: #062e6f;
+    --primary-c: #0842a0;
+    --on-primary-c: #d3e3fd;
+    --secondary-c: #3e4759;
+    --on-secondary-c: #dae2f9;
+    --surface: #111318;
+    --s-lowest: #0c0e13;
+    --s-low: #191c20;
+    --s-cont: #1d2024;
+    --s-high: #282a2f;
+    --s-highest: #33353a;
+    --on-surface: #e2e2e9;
+    --on-surface-v: #c4c6d0;
+    --outline: #8e9099;
+    --outline-v: #44474e;
+    --error: #ffb4ab;
+    --error-c: #93000a;
+    --on-error-c: #ffdad6;
+    --success: #6dd58c;
+    --success-c: #0f5223;
+    --on-success-c: #c4eed0;
+    --warn-c: #5d4200;
+    --on-warn-c: #ffdfa6;
+    --inverse: #e2e2e9;
+    --on-inverse: #2e3036;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --elev1: 0 1px 2px rgba(0, 0, 0, 0.6), 0 1px 3px 1px rgba(0, 0, 0, 0.3);
+    --elev3: 0 1px 3px rgba(0, 0, 0, 0.6), 0 4px 8px 3px rgba(0, 0, 0, 0.3);
+  }
+}
+
+/* 全画面のページ */
+.shop-page {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow-y: auto;
+  background: var(--surface);
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: shop-rise var(--t-mid) var(--ease-out) both;
+}
+.shop-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 64px;
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--on-surface);
+}
+.shop-title {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-main {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 8px 16px 120px;
+}
+.shop-progress {
+  height: 4px;
+  background: var(--secondary-c);
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px;
+}
+.shop-progress::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  background: var(--primary);
+  animation: shop-bar 1.2s var(--ease) infinite;
+}
+@keyframes shop-bar {
+  0% { left: -40%; }
+  100% { left: 100%; }
+}
+@keyframes shop-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+.shop-rise {
+  animation: shop-rise var(--t-mid) var(--ease-out) both;
+}
+
+/* ボタン */
+.shop-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 24px;
+  border: 1px solid transparent;
+  border-radius: var(--r-full);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  cursor: pointer;
+  transition: box-shadow var(--t-short) var(--ease), border-radius var(--t-short) var(--ease);
+}
+.shop-btn:hover { box-shadow: var(--elev1); }
+.shop-btn:active { border-radius: var(--r-s); }
+.shop-btn:disabled { opacity: 0.38; cursor: default; box-shadow: none; }
+.shop-btn.filled { background: var(--primary); color: var(--on-primary); }
+.shop-btn.tonal { background: var(--secondary-c); color: var(--on-secondary-c); }
+.shop-btn.outlined { background: transparent; color: var(--primary); border-color: var(--outline-v); }
+.shop-btn.outlined:hover { box-shadow: none; }
+.shop-btn.text { background: transparent; color: var(--primary); padding: 0 12px; }
+.shop-btn.text:hover { box-shadow: none; }
+.shop-btn.danger { background: transparent; color: var(--error); padding: 0 12px; }
+.shop-btn.danger:hover { box-shadow: none; }
+.shop-btn.small { height: 32px; padding: 0 16px; font-size: 13px; }
+.shop-btn.block { width: 100%; }
+.shop-icon-btn {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--on-surface);
+  cursor: pointer;
+}
+.shop-icon-btn:hover { background: var(--s-high); }
+
+/* 出品（拡張 FAB） */
+.shop-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  height: 56px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--r-l);
+  background: var(--primary-c);
+  color: var(--on-primary-c);
+  box-shadow: var(--elev3);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  z-index: 3;
+  animation: shop-rise var(--t-mid) var(--spring) both;
+}
+
+/* チップ（並べ替え） */
+.shop-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 0 16px;
+  scrollbar-width: none;
+}
+.shop-chip {
+  flex: none;
+  height: 32px;
+  padding: 0 16px;
+  border-radius: var(--r-s);
+  border: 1px solid var(--outline);
+  background: transparent;
+  color: var(--on-surface-v);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.shop-chip.is-on {
+  background: var(--secondary-c);
+  color: var(--on-secondary-c);
+  border-color: transparent;
+}
+
+/* カード */
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+.shop-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-m);
+  background: var(--s-low);
+  box-shadow: var(--elev1);
+  overflow: hidden;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  transition: box-shadow var(--t-short) var(--ease);
+}
+.shop-card:hover { box-shadow: var(--elev3); }
+.shop-card-media {
+  aspect-ratio: 1 / 1;
+  background: var(--s-high);
+  display: grid;
+  place-items: center;
+}
+.shop-card-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.shop-card-name {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-card-author {
+  font-size: 12px;
+  color: var(--on-surface-v);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* 画像 */
+.shop-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.shop-thumb-empty {
+  color: var(--on-surface-v);
+  opacity: 0.6;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+/* 星・評価 */
+.shop-stars {
+  color: var(--primary);
+  letter-spacing: 1px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.shop-stars .off { color: var(--outline-v); }
+.shop-rating-text {
+  font-size: 12px;
+  color: var(--on-surface-v);
+}
+
+/* ピル（バッジ） */
+.shop-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-s);
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--s-highest);
+  color: var(--on-surface);
+  white-space: nowrap;
+}
+.shop-pill.ok { background: var(--success-c); color: var(--on-success-c); }
+.shop-pill.warn { background: var(--warn-c); color: var(--on-warn-c); }
+.shop-pill.err { background: var(--error-c); color: var(--on-error-c); }
+
+/* 詳細 */
+.shop-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 0 8px;
+}
+.shop-hero-media {
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  border-radius: var(--r-xl);
+  background: var(--s-high);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.shop-headline {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin: 0;
+}
+.shop-author-link {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--primary);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.shop-buy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px;
+  border-radius: var(--r-l);
+  background: var(--s-low);
+}
+.shop-price {
+  font-size: 22px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.shop-section {
+  margin-top: 24px;
+}
+.shop-section h2 {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 500;
+  letter-spacing: 0;
+  margin: 0 0 12px;
+}
+.shop-prose {
+  white-space: pre-wrap;
+  color: var(--on-surface);
+  font-size: 15px;
+  line-height: 24px;
+  margin: 0;
+}
+.shop-muted { color: var(--on-surface-v); font-size: 13px; }
+.shop-stamp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.shop-stamp-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--r-m);
+  background: var(--s-low);
+}
+.shop-stamp-tile .media {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-s);
+  overflow: hidden;
+  background: var(--s-high);
+}
+.shop-stamp-tile small {
+  font-size: 12px;
+  color: var(--on-surface-v);
+  text-align: center;
+}
+.shop-review-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border-radius: var(--r-l);
+  background: var(--primary-c);
+  color: var(--on-primary-c);
+}
+.shop-review-score {
+  font-size: 36px;
+  line-height: 40px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.shop-review {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--outline-v);
+}
+.shop-review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.shop-review p {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 14px;
+}
+
+/* 星を選ぶ */
+.shop-star-pick {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.shop-star-pick button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 26px;
+  color: var(--outline-v);
+  cursor: pointer;
+  transition: transform var(--t-short) var(--spring);
+}
+.shop-star-pick button[aria-pressed="true"] { color: var(--primary); }
+.shop-star-pick button:hover { background: var(--s-high); }
+
+/* 入力欄（浮き上がりラベル・outlined） */
+.shop-field {
+  position: relative;
+  display: block;
+  margin-bottom: 16px;
+}
+.shop-field input,
+.shop-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: 16px;
+  border: 1px solid var(--outline);
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+  transition: border-color var(--t-short) var(--ease), box-shadow var(--t-short) var(--ease);
+}
+.shop-field textarea {
+  min-height: 112px;
+  resize: vertical;
+}
+.shop-field:hover input,
+.shop-field:hover textarea { border-color: var(--on-surface); }
+.shop-field input:focus,
+.shop-field textarea:focus {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.shop-field span {
+  position: absolute;
+  left: 12px;
+  top: 16px;
+  padding: 0 4px;
+  background: var(--surface);
+  color: var(--on-surface-v);
+  font-size: 16px;
+  pointer-events: none;
+  transform-origin: left top;
+  transition: transform var(--t-short) var(--ease), color var(--t-short) var(--ease);
+}
+.shop-field input:focus ~ span,
+.shop-field input:not(:placeholder-shown) ~ span,
+.shop-field textarea:focus ~ span,
+.shop-field textarea:not(:placeholder-shown) ~ span {
+  transform: translateY(-24px) scale(0.75);
+  color: var(--primary);
+}
+.shop-field input:not(:focus):not(:placeholder-shown) ~ span,
+.shop-field textarea:not(:focus):not(:placeholder-shown) ~ span {
+  color: var(--on-surface-v);
+}
+.shop-field .shop-help {
+  display: block;
+  padding: 4px 16px 0;
+  font-size: 12px;
+  color: var(--on-surface-v);
+}
+
+/* カード（出品ページ用の枠） */
+.shop-panel {
+  border: 1px solid var(--outline-v);
+  border-radius: var(--r-m);
+  padding: 20px;
+  background: var(--s-lowest);
+  margin-bottom: 16px;
+}
+.shop-panel h2 {
+  font-size: 16px;
+  font-weight: 500;
+  margin: 0 0 12px;
+}
+.shop-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shop-item-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: var(--r-s);
+  background: var(--s-low);
+}
+.shop-item-row img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  border-radius: var(--r-xs);
+  flex: none;
+}
+.shop-item-row input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--outline);
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--on-surface);
+  font: inherit;
+}
+
+/* 通知（スナックバー） */
+.shop-snack {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: min(90vw, 560px);
+  padding: 14px 16px;
+  border-radius: var(--r-xs);
+  background: var(--inverse);
+  color: var(--on-inverse);
+  box-shadow: var(--elev3);
+  font-size: 14px;
+  z-index: 70;
+  animation: shop-rise var(--t-short) var(--ease-out) both;
+}
+
+/* 作者ページ */
+.shop-author-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0 8px;
+}
+.shop-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--primary-c);
+  color: var(--on-primary-c);
+  font-size: 28px;
+  flex: none;
+}
+
+.shop-empty {
+  text-align: center;
+  padding: 48px 16px;
+  color: var(--on-surface-v);
+}
+.shop-error {
+  margin: 8px 0 12px;
+  padding: 12px 16px;
+  border-radius: var(--r-s);
+  background: var(--error-c);
+  color: var(--on-error-c);
+  font-size: 13px;
+}
+.shop-note {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border-radius: var(--r-s);
+  background: var(--warn-c);
+  color: var(--on-warn-c);
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .shop-title { font-size: 20px; }
+  .shop-headline { font-size: 24px; line-height: 32px; }
+  .shop-main { padding: 8px 16px 120px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-root *,
+  .shop-root,
+  .shop-page,
+  .shop-fab,
+  .shop-snack {
+    animation: none !important;
+    transition: none !important;
+  }
+}

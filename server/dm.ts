@@ -1,4 +1,5 @@
-import { isKnownStamp, STAMP_ID } from "./stamps.js";
+import { isKnownStamp } from "./stamps.js";
+import { checkStampRef, grantStampPack, parseStampRef } from "./stampMarket.js";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { currentUserId, requireAuth } from "./auth.js";
@@ -701,7 +702,8 @@ dm.get("/dm/messages/:messageId/image", async (req, res) => {
 
 // スタンプ：画像は送らず、端末に保存済みのスタンプ番号だけを送る（転送量を抑える）
 const stampSchema = z.object({
-  stampId: z.string().regex(STAMP_ID),
+  // 普通のスタンプ（番号）か、スタンプマーケットのパックの画像（"パックID/画像ID"）
+  stampId: z.string().min(1).max(100),
   clientId: z.string().min(1).max(64).optional(),
   replyToId: z.string().regex(UUID).nullish()
 });
@@ -714,7 +716,21 @@ dm.post("/dm/:id/stamp", async (req, res) => {
     return;
   }
   const parsed = stampSchema.safeParse(req.body);
-  if (!parsed.success || !isKnownStamp(parsed.data.stampId)) {
+  if (!parsed.success) {
+    res.status(400).json({ error: "スタンプが見つかりません。" });
+    return;
+  }
+  const ref = parseStampRef(parsed.data.stampId);
+  if (ref) {
+    // マーケットのスタンプは、購入した人だけが送れる
+    const check = await checkStampRef(me, ref);
+    if (check !== "ok") {
+      res.status(check === "forbidden" ? 403 : 400).json({
+        error: check === "forbidden" ? "購入してから送ってください。" : "スタンプが見つかりません。"
+      });
+      return;
+    }
+  } else if (!isKnownStamp(parsed.data.stampId)) {
     res.status(400).json({ error: "スタンプが見つかりません。" });
     return;
   }
@@ -722,6 +738,11 @@ dm.post("/dm/:id/stamp", async (req, res) => {
   if (replyToId === undefined) {
     res.status(400).json({ error: "返信先のメッセージが見つかりません。" });
     return;
+  }
+  // 受け取る人が鍵を取りに来る前に、送る相手へ許可を出しておく（送る前に行う）
+  if (ref) {
+    const others = (await memberIds(id)).filter((userId) => userId !== me);
+    await grantStampPack(ref.packId, others);
   }
   const row = await insertMessage(id, me, { kind: "stamp", stampId: parsed.data.stampId }, "スタンプ", {
     clientId: parsed.data.clientId ?? null,

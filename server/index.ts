@@ -15,6 +15,7 @@ import { notes } from "./notes.js";
 import { openChats } from "./openchat.js";
 import { push } from "./push.js";
 import { senninai } from "./senninai.js";
+import { stampMarket } from "./stampMarket.js";
 import { blocks } from "./blocks.js";
 import { board } from "./board.js";
 import { calls } from "./calls.js";
@@ -61,6 +62,7 @@ app.use("/api", notes);
 app.use("/api", push);
 app.use("/api", openChats);
 app.use("/api", senninai);
+app.use("/api", stampMarket);
 app.use("/api", blocks);
 app.use("/api", calls);
 app.use("/api", surveys);
@@ -87,6 +89,10 @@ if (existsSync(path.join(dist, "index.html"))) {
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
     res.status(413).json({ error: "ファイルが大きすぎます。" });
+    return;
+  }
+  if ((error as { type?: string })?.type === "entity.too.large") {
+    res.status(413).json({ error: "送るデータが大きすぎます。" });
     return;
   }
   if (error instanceof BlockedError) {

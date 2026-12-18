@@ -14,6 +14,7 @@ import { getDesign } from "./design";
 import { OpenChatSheet } from "./OpenChatSheet";
 import { YouTubeSheet } from "./YouTubeSheet";
 import { BoardSheet } from "./BoardSheet";
+import { StampMarketSheet } from "./StampMarketSheet";
 import { MemoSheet } from "./MemoSheet";
 import { ChatBootScreen } from "./Loading";
 import { AddFriendSheet } from "./AddFriendSheet";
@@ -93,6 +94,7 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
   const [showOpenChats, setShowOpenChats] = useState(false);
   const [showYouTube, setShowYouTube] = useState(false);
   const [showBoard, setShowBoard] = useState(false);
+  const [showStampMarket, setShowStampMarket] = useState(false);
   const [showMemo, setShowMemo] = useState(false);
   const [showNotifyPrompt, setShowNotifyPrompt] = useState(() => shouldAskNotify(me));
   // 仙人アカウントの連携の確認（通知の確認のあとに出す）
@@ -373,6 +375,15 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
                   </button>
                 </li>
                 <li>
+                  <button onClick={() => setShowStampMarket(true)}>
+                    <span className="option-icon">
+                      <Icon name="store" size={20} />
+                    </span>
+                    スタンプマーケット
+                    <Icon name="chevron" size={18} className="chev" />
+                  </button>
+                </li>
+                <li>
                   <button onClick={() => setShowBoard(true)}>
                     <span className="option-icon">
                       <Icon name="file" size={20} />
@@ -515,6 +526,7 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
       )}
       {showYouTube && <YouTubeSheet onClose={() => setShowYouTube(false)} />}
       {showBoard && <BoardSheet onClose={() => setShowBoard(false)} />}
+      {showStampMarket && <StampMarketSheet senninLinked={me.sennin} onClose={() => setShowStampMarket(false)} />}
       {showMemo && <MemoSheet onClose={() => setShowMemo(false)} />}
       {showOpenChats && (
         <OpenChatSheet

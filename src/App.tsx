@@ -14,8 +14,28 @@ import { CoachTour } from "./CoachTour";
 import { MaintenanceScreen } from "./Maintenance";
 import type { BanInfo, Me } from "./types";
 import { syncAvatars } from "./avatarCache";
+import { isPrivateBrowsing } from "./idb";
+import { PrivateBrowsingScreen } from "./PrivateBrowsingScreen";
 
+// 非公開ブラウズでは、アプリを使わせない（保存できず、閉じると消えるため）。
+// 判定が終わるまでは、何も出さずに待つ
 export default function App() {
+  const [privateMode, setPrivateMode] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void isPrivateBrowsing().then((value) => {
+      if (alive) setPrivateMode(value);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (privateMode === null) return <ChatBootScreen />;
+  if (privateMode) return <PrivateBrowsingScreen />;
+  return <AppMain />;
+}
+
+function AppMain() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   // 利用停止中の内容（あれば、ほかの画面より先に利用停止の表示を出す）
   const [ban, setBan] = useState<BanInfo | null>(null);

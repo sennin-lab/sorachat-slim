@@ -1,7 +1,9 @@
 import { idbGet, idbPut } from "./idb";
+import { packItemUrl } from "./stampPacks";
 
 // スタンプ（固定セット）。初回だけ画像を端末（IndexedDB）に保存し、以後は端末から出す。
 // 版（manifest.version）が変わったときだけ取り直す。送信はスタンプ番号だけ。
+// "パックID/画像ID" の形のものは、スタンプマーケットのパック（stampPacks.ts が保存と復号を行う）。
 export type StampItem = { id: string; name: string; file: string };
 export type StampManifest = { version: string; items: StampItem[] };
 type StampRecord = { v: string; blob: Blob };
@@ -9,6 +11,8 @@ type StampRecord = { v: string; blob: Blob };
 let manifest: StampManifest | null = null;
 let loading: Promise<StampManifest | null> | null = null;
 const urls = new Map<string, string>();
+
+export const isPackStamp = (id: string) => id.includes("/");
 
 async function load(): Promise<StampManifest | null> {
   const res = await fetch("/stamps/manifest.json", { cache: "no-cache", credentials: "same-origin" });
@@ -42,6 +46,15 @@ export function ensureStamps(): Promise<StampManifest | null> {
 
 // 表示に使うURL。端末に保存済みならオブジェクトURL、なければ通常の取得
 export async function stampSrc(id: string): Promise<string> {
+  if (isPackStamp(id)) {
+    const [packId, itemId] = id.split("/");
+    try {
+      return await packItemUrl(packId, itemId);
+    } catch {
+      // 取れなかったら、表示は空の枠にする（StampImage が枠を出す）
+      return "";
+    }
+  }
   const list = (await ensureStamps()) ?? manifest;
   const item = list?.items.find((i) => i.id === id);
   const version = list?.version ?? "";
