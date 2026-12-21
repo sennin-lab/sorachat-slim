@@ -772,3 +772,208 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* ---- 一覧：見本の並び（購入前でも中身が分かる）---- */
+.shop-hint {
+  margin: 4px 4px 12px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--on-surface-v);
+}
+.shop-card-media {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+.shop-card-media.is-multi {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+  background: var(--s-highest);
+}
+.shop-card-cell {
+  display: grid;
+  place-items: center;
+  background: var(--s-high);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.shop-card-media.is-multi .shop-card-cell .shop-thumb {
+  padding: 10%;
+}
+.shop-card-media:not(.is-multi) .shop-card-cell,
+.shop-card-media:not(.is-multi) .shop-thumb-empty {
+  width: 100%;
+  height: 100%;
+}
+.shop-card-media:not(.is-multi) .shop-thumb {
+  padding: 12%;
+}
+.shop-card-count {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  height: 22px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-s);
+  background: var(--inverse);
+  color: var(--on-inverse);
+  font-size: 12px;
+  font-weight: 500;
+}
+.shop-price-small {
+  font-size: 14px;
+}
+.shop-card-state {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+/* ---- 購入の画面（Google Play の購入画面の配置。表示の名前は senninaccount）---- */
+.pay-scrim {
+  padding: 16px;
+}
+.pay-sheet {
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border-radius: var(--r-xl);
+  background: var(--s-lowest);
+  color: var(--on-surface);
+  box-shadow: var(--elev3);
+  animation: shop-dialog-in var(--t-mid) var(--spring) both;
+}
+.pay-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding: 0 8px 0 24px;
+  border-bottom: 1px solid var(--outline-v);
+}
+.pay-brand {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  color: var(--primary);
+}
+.pay-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--outline-v);
+}
+.pay-item {
+  align-items: center;
+}
+.pay-thumb {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-m);
+  background: var(--s-high);
+  overflow: hidden;
+}
+.pay-thumb .shop-thumb {
+  padding: 8%;
+}
+.pay-item-text,
+.pay-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pay-item-name {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pay-item-sub,
+.pay-row-sub {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--on-surface-v);
+}
+.pay-price {
+  flex: none;
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pay-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary-c);
+  color: var(--on-primary-c);
+}
+.pay-row-main {
+  font-size: 16px;
+  line-height: 24px;
+}
+.pay-error {
+  margin: 0;
+  padding: 12px 24px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--error);
+}
+.pay-foot {
+  padding: 16px 24px 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--on-surface-v);
+}
+.pay-foot p {
+  margin: 0 0 6px;
+}
+.pay-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 24px 24px;
+}
+.pay-buy {
+  height: 40px;
+  min-width: 120px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: var(--r-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  cursor: pointer;
+  box-shadow: var(--elev1);
+  transition: box-shadow var(--t-short) var(--ease), opacity var(--t-short) var(--ease);
+}
+.pay-buy:hover {
+  box-shadow: var(--elev3);
+}
+.pay-buy:disabled {
+  opacity: 0.38;
+  cursor: default;
+  box-shadow: none;
+}

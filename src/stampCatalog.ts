@@ -54,14 +54,18 @@ export async function forgetCatalog(): Promise<void> {
 const previewUrls = new Map<string, string>();
 
 export async function previewUrl(packId: string, version: number, itemId: string, cdnUrl: string): Promise<string> {
-  if (!cdnUrl) throw new Error("見本の保存先が設定されていません。");
   const key = `${packId}/${version}/${itemId}`;
   const shown = previewUrls.get(key);
   if (shown) return shown;
   const storedKey = `${PREVIEW_PREFIX}${key}`;
   let blob = await idbGet<Blob>("kv", storedKey);
   if (!blob) {
-    const res = await fetch(`${cdnUrl}/v1/packs/${packId}/v/${version}/preview/${itemId}`, { credentials: "omit" });
+    // CDN が設定されていればそこから。なければ、このサーバーが中継する（CDN の設定に頼らず見本を出す）
+    const direct = cdnUrl
+      ? `${cdnUrl}/v1/packs/${packId}/v/${version}/preview/${itemId}`
+      : `/api/stamp-market/preview/${packId}/${version}/${itemId}`;
+    const res = await fetch(direct, { credentials: cdnUrl ? "omit" : "same-origin" });
+    if (res.status === 404) throw new Error("この画像には見本がありません。");
     if (!res.ok) throw new Error("見本を取得できませんでした。");
     blob = await res.blob();
     await idbPut("kv", storedKey, blob);

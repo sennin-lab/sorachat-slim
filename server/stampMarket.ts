@@ -384,6 +384,33 @@ stampMarket.post("/stamp-market/packs", async (req, res, next) => {
   }
 });
 
+// 見本の画像を、このサーバー経由で返す（CDN が未設定でも見本を出せるように）。
+// 見本は暗号化しない小さい画像で、購入前から誰でも見られるもの。版の番号つきなので長く覚えてよい
+stampMarket.get("/stamp-market/preview/:packId/:version/:itemId", async (req, res, next) => {
+  try {
+    const packId = String(req.params.packId);
+    const itemId = String(req.params.itemId);
+    const version = Number(req.params.version);
+    if (!UUID.test(packId) || !/^[a-z0-9_-]{1,40}$/.test(itemId) || !Number.isInteger(version) || version < 1) {
+      throw new MarketError(404, "見本が見つかりません。");
+    }
+    if (!market.workerUrl) throw new MarketError(503, "スタンプマーケットは準備中です。");
+    const upstream = await fetch(`${market.workerUrl}/v1/packs/${packId}/v/${version}/preview/${itemId}`, {
+      signal: AbortSignal.timeout(15_000)
+    }).catch(() => {
+      throw new MarketError(502, "見本を取得できませんでした。");
+    });
+    if (upstream.status === 404) throw new MarketError(404, "見本がありません。");
+    if (!upstream.ok) throw new MarketError(502, "見本を取得できませんでした。");
+    const bytes = Buffer.from(await upstream.arrayBuffer());
+    res.set("Content-Type", "image/webp");
+    res.set("Cache-Control", "private, max-age=86400");
+    res.send(bytes);
+  } catch (error) {
+    next(error);
+  }
+});
+
 // このルーターのエラーは、画面に出せる文言の JSON にする
 stampMarket.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
   if (error instanceof MarketError) {

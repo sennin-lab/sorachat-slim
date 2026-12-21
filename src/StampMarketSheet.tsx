@@ -154,20 +154,28 @@ function ItemThumb({ pack, itemId, cdnUrl, full }: { pack: ShopPack; itemId: str
 }
 
 function PackCard({ pack, cdnUrl, state, index, onOpen }: { pack: ShopPack; cdnUrl: string; state?: StoredState; index: number; onOpen: (id: string) => void }) {
+  // 購入前でも中身が分かるように、見本を最大4枚並べる
+  const shown = pack.items.slice(0, 4);
+  const multi = shown.length > 1;
   return (
     <button type="button" className="shop-card shop-rise" style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }} onClick={() => onOpen(pack.id)}>
-      <span className="shop-card-media">
-        <ItemThumb pack={pack} itemId={pack.items[0]?.id ?? ""} cdnUrl={cdnUrl} full={state === "ready"} />
+      <span className={`shop-card-media${multi ? " is-multi" : ""}`}>
+        {shown.length === 0 && <ItemThumb pack={pack} itemId="" cdnUrl={cdnUrl} full={state === "ready"} />}
+        {shown.map((item) => (
+          <span key={item.id} className="shop-card-cell">
+            <ItemThumb pack={pack} itemId={item.id} cdnUrl={cdnUrl} full={state === "ready"} />
+          </span>
+        ))}
+        {pack.items.length > 0 && <span className="shop-card-count">{pack.items.length}枚</span>}
       </span>
       <span className="shop-card-body">
         <span className="shop-card-name">{pack.name}</span>
         <span className="shop-card-author">{pack.seller_name}</span>
         <span className="shop-meta">
           <Stars value={pack.rating.average} />
-          <span className="shop-price" style={{ fontSize: 14 }}>
-            {pack.price > 0 ? `${pack.price}pt` : "無料"}
-          </span>
+          <span className="shop-price shop-price-small">{pack.price > 0 ? `${pack.price}pt` : "無料"}</span>
         </span>
+        {state === "ready" || pack.owned ? <span className="shop-pill ok shop-card-state">持っています</span> : null}
       </span>
     </button>
   );
@@ -233,6 +241,7 @@ function ListPage({ stored, onOpen }: { stored: Stored; onOpen: (id: string) => 
           </button>
         ))}
       </div>
+      <p className="shop-hint">購入する前に、スタンプの見本を見られます。</p>
       {error && <p className="shop-error">{error}</p>}
       {sorted === null && !error && <div className="shop-progress" aria-label="読み込み中" />}
       {sorted && sorted.length === 0 && <div className="shop-empty">まだスタンプがありません。「出品する」から最初の一つを出せます。</div>}
@@ -348,9 +357,13 @@ function DetailPage({
       setConfirm(false);
       onNotice(`「${pack.name}」を手に入れました。スタンプの一覧から使えます。`);
     } catch (e) {
-      setConfirm(false);
-      if (e instanceof ApiError && (e.code === "not_linked" || e.code === "relink")) setLinkNeeded(e.message);
-      else setError(e instanceof Error ? e.message : "購入できませんでした。");
+      if (e instanceof ApiError && (e.code === "not_linked" || e.code === "relink")) {
+        setConfirm(false);
+        setLinkNeeded(e.message);
+      } else {
+        // 購入の画面を開いたまま、その中に理由を出す
+        setError(e instanceof Error ? e.message : "購入できませんでした。");
+      }
     } finally {
       setBusy(false);
     }
@@ -394,7 +407,7 @@ function DetailPage({
         </div>
       </section>
 
-      {error && <p className="shop-error">{error}</p>}
+      {error && !confirm && <p className="shop-error">{error}</p>}
 
       <section className="shop-buy-row" aria-label="購入">
         <span className="shop-price">{priceText}</span>
@@ -451,28 +464,13 @@ function DetailPage({
       <ReviewSection pack={pack} onPosted={() => setReload((n) => n + 1)} onNotice={onNotice} />
 
       {confirm && (
-        <ShopDialog
-          title={pack.price > 0 ? "購入しますか？" : "入手しますか？"}
-          icon="store"
+        <PurchaseSheet
+          pack={pack}
+          busy={busy}
+          error={error}
+          onBuy={() => void buy()}
           onClose={() => !busy && setConfirm(false)}
-          actions={
-            <>
-              <button type="button" className="shop-btn text" disabled={busy} onClick={() => setConfirm(false)}>
-                キャンセル
-              </button>
-              <button type="button" className="shop-btn filled" disabled={busy} onClick={() => void buy()}>
-                {busy ? "処理しています…" : pack.price > 0 ? "購入する" : "入手する"}
-              </button>
-            </>
-          }
-        >
-          <p>
-            {pack.price > 0
-              ? `${pack.price} ポイントを使って「${pack.name}」を購入します。`
-              : `「${pack.name}」を入手します。`}
-          </p>
-          <p className="shop-muted">購入後、すべての画像を使えるようになります。</p>
-        </ShopDialog>
+        />
       )}
 
       {linkNeeded && (
@@ -497,6 +495,105 @@ function DetailPage({
         </ShopDialog>
       )}
     </>
+  );
+}
+
+// 購入の画面。配置は Google Play の購入画面を参考にする（上の段に商品・支払いの行・残高・注意書き・右下の「購入」）。
+// 表示の名前は senninaccount（仙人アカウント）。残高は仙人アカウントから取る。
+type AccountBalance = { name: string | null; pointsLinked: boolean; points: number | null; pointsError: string | null };
+
+function PurchaseSheet({ pack, busy, error, onBuy, onClose }: { pack: Detail; busy: boolean; error: string; onBuy: () => void; onClose: () => void }) {
+  const [account, setAccount] = useState<AccountBalance | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const free = pack.price === 0;
+
+  useEffect(() => {
+    api<AccountBalance>("/api/sennin/account")
+      .then(setAccount)
+      .catch((e) => setLoadError(e instanceof Error ? e.message : "残高を読めませんでした。"));
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const balance = account?.points ?? null;
+  const after = balance !== null ? balance - pack.price : null;
+  const short = !free && balance !== null && balance < pack.price;
+  const unknown = !free && (loadError !== "" || account === null || !account.pointsLinked || balance === null);
+  const blocked = busy || short || unknown;
+
+  let balanceText = "残高を確認しています…";
+  if (loadError) balanceText = loadError;
+  else if (account && !account.pointsLinked) balanceText = "ポイントの連携が必要です";
+  else if (account?.pointsError) balanceText = account.pointsError;
+  else if (balance !== null) balanceText = `senninaccount の残高：${balance} pt`;
+
+  return (
+    <div className="shop-root shop-scrim pay-scrim" onClick={onClose}>
+      <div className="pay-sheet" role="dialog" aria-modal="true" aria-labelledby="pay-title" onClick={(e) => e.stopPropagation()}>
+        <header className="pay-head">
+          <span id="pay-title" className="pay-brand">
+            senninaccount
+          </span>
+          <button type="button" className="shop-icon-btn" aria-label="閉じる" disabled={busy} onClick={onClose}>
+            <Icon name="close" size={24} />
+          </button>
+        </header>
+
+        <div className="pay-row pay-item">
+          <span className="pay-thumb">
+            <ItemThumb pack={pack} itemId={pack.items[0]?.id ?? ""} cdnUrl={pack.cdnUrl} full={false} />
+          </span>
+          <span className="pay-item-text">
+            <span className="pay-item-name">{pack.name}</span>
+            <span className="pay-item-sub">
+              {pack.sellerName} ・ {pack.items.length}枚のスタンプ
+            </span>
+          </span>
+          <span className="pay-price">{free ? "無料" : `${pack.price} pt`}</span>
+        </div>
+
+        {!free && (
+          <div className="pay-row">
+            <span className="pay-icon" aria-hidden="true">
+              <Icon name="wallet" size={22} />
+            </span>
+            <span className="pay-row-text">
+              <span className="pay-row-main">{balanceText}</span>
+              {after !== null && <span className="pay-row-sub">購入後の残高：{after} pt</span>}
+            </span>
+          </div>
+        )}
+
+        <div className="pay-row">
+          <span className="pay-icon" aria-hidden="true">
+            <Icon name="check" size={22} />
+          </span>
+          <span className="pay-row-text">
+            <span className="pay-row-main">購入すると、{pack.items.length}枚のスタンプをすべて使えます</span>
+          </span>
+        </div>
+
+        {short && <p className="pay-error">ポイントが足りません（あと {pack.price - (balance ?? 0)} pt）</p>}
+        {error && <p className="pay-error">{error}</p>}
+
+        <div className="pay-foot">
+          <p>[{free ? "入手" : "購入"}] を押すと完了します。</p>
+          {!free && <p>ポイントは senninaccount の残高から使われます。同じ購入が二重に引かれることはありません。</p>}
+        </div>
+
+        <div className="pay-actions">
+          <button type="button" className="pay-buy" disabled={blocked} onClick={onBuy}>
+            {busy ? "処理しています…" : free ? "入手" : "購入"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

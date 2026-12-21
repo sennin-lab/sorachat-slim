@@ -661,3 +661,127 @@ html[data-kb="open"] .m3-fab { display: none; }
 .conv.active { background: var(--tonal); }
 .conv.active .conv-top strong, .conv.active .preview { color: var(--tonal-text); }
 .badge-count { background: #0b57d0; color: #ffffff; }
+
+/* ================= Sennin Account デザイン仕様をマテリアルの全画面に適用 =================
+   トークン（色・角丸・影・動き）・フォーカスの見た目・動きの抑制をここで揃える。
+   仕様の値（ライト・ダーク）をそのまま使い、既存の変数名はそのまま残す（画面側を書き換えなくてよい）。 */
+:root {
+  /* 面 */
+  --bg: #f9f9ff;          /* surface */
+  --panel: #ffffff;       /* s-lowest */
+  --bg-soft: #f3f3fa;     /* s-low */
+  --raised: #ededf4;      /* s-cont（展開中・ホバー） */
+  --line: #c4c6d0;        /* outline-v（区切り線） */
+  --outline: #74777f;
+  --text: #191c20;        /* on-surface */
+  --muted: #44474e;       /* on-surface-v */
+  /* primary・secondary・error・inverse */
+  --accent: #0b57d0;
+  --accent-ink: #0b57d0;
+  --on-accent: #ffffff;
+  --mine: #d3e3fd;        /* primary-c */
+  --mine-text: #041e49;
+  --bubble-in: #f3f3fa;
+  --bubble-in-text: #191c20;
+  --chat-bg: #f9f9ff;
+  --tonal: #dae2f9;       /* secondary-c */
+  --tonal-text: #131c2b;
+  --danger: #ba1a1a;
+  --badge: #ba1a1a;
+  --snack-bg: #2e3036;    /* inverse */
+  --snack-text: #f0f0f7;  /* on-inverse */
+  --scrim: rgba(0, 0, 0, 0.32);
+  /* 角丸 */
+  --r-xs: 4px;
+  --r-s: 8px;
+  --r-m: 12px;
+  --r-l: 16px;
+  --r-xl: 28px;
+  --r-full: 100px;
+  /* 影 */
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px 1px rgba(0, 0, 0, 0.15);
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px 1px rgba(0, 0, 0, 0.15);
+  --elev-2: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px 2px rgba(0, 0, 0, 0.15);
+  --elev-3: 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 8px 3px rgba(0, 0, 0, 0.15);
+  /* 動き */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --ease-out: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --m3-motion: cubic-bezier(0.2, 0, 0, 1);
+  --t-short: 200ms;
+  --t-mid: 350ms;
+  --t-long: 500ms;
+}
+:root[data-theme="dark"] {
+  --bg: #111318;
+  --panel: #191c20;       /* s-low（シート・面） */
+  --bg-soft: #1d2024;     /* s-cont */
+  --raised: #282a2f;      /* s-high */
+  --line: #44474e;        /* outline-v */
+  --outline: #8e9099;
+  --text: #e2e2e9;
+  --muted: #c4c6d0;
+  --accent: #a8c7fa;
+  --accent-ink: #a8c7fa;
+  --on-accent: #062e6f;
+  --mine: #0842a0;
+  --mine-text: #d3e3fd;
+  --bubble-in: #282a2f;
+  --bubble-in-text: #e2e2e9;
+  --chat-bg: #111318;
+  --tonal: #3e4759;
+  --tonal-text: #dae2f9;
+  --danger: #ffb4ab;
+  --badge: #ffb4ab;
+  --snack-bg: #e2e2e9;
+  --snack-text: #2e3036;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.6), 0 1px 3px 1px rgba(0, 0, 0, 0.3);
+  --elev-2: 0 1px 2px rgba(0, 0, 0, 0.6), 0 2px 6px 2px rgba(0, 0, 0, 0.3);
+  --elev-3: 0 1px 3px rgba(0, 0, 0, 0.6), 0 4px 8px 3px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111318;
+    --panel: #191c20;
+    --bg-soft: #1d2024;
+    --raised: #282a2f;
+    --line: #44474e;
+    --outline: #8e9099;
+    --text: #e2e2e9;
+    --muted: #c4c6d0;
+    --accent: #a8c7fa;
+    --accent-ink: #a8c7fa;
+    --on-accent: #062e6f;
+    --mine: #0842a0;
+    --mine-text: #d3e3fd;
+    --bubble-in: #282a2f;
+    --bubble-in-text: #e2e2e9;
+    --chat-bg: #111318;
+    --tonal: #3e4759;
+    --tonal-text: #dae2f9;
+    --danger: #ffb4ab;
+    --badge: #ffb4ab;
+    --snack-bg: #e2e2e9;
+    --snack-text: #2e3036;
+    --scrim: rgba(0, 0, 0, 0.6);
+  }
+}
+/* フォーカス：3px の primary の輪郭、オフセット 2px（仕様） */
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+/* 小さな角丸の帯（トースト）は仕様の 4px */
+.m3-snackbar { border-radius: var(--r-xs); }
+/* 動きを減らす設定の人には、すべての動きをほぼ 0ms にする（仕様） */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
