@@ -24,14 +24,14 @@ type ShopPack = {
 };
 type Detail = ShopPack & { sellerId: string; sellerName: string; myReview: { rating: number; comment: string } | null };
 type Review = { name: string; rating: number; comment: string; createdAt: string };
-type Route = { name: "list" } | { name: "detail"; id: string } | { name: "author"; id: string } | { name: "upload" } | { name: "points" };
+type Route = { name: "list" } | { name: "detail"; id: string } | { name: "author"; id: string } | { name: "upload" } | { name: "points" } | { name: "manage" };
 // 端末の状態：ready＝購入済みで保存済み／pending＝購入済みで未保存／received＝送られてきて保存済み（未購入）
 // prefetched＝購入前に暗号文だけ端末に保存した（鍵はまだ）
 type StoredState = "ready" | "pending" | "received" | "prefetched";
 type Stored = Record<string, StoredState>;
 
 const titleOf = (route: Route) =>
-  route.name === "list" ? "スタンプショップ" : route.name === "upload" ? "出品する" : route.name === "author" ? "作者" : route.name === "points" ? "ポイントについて" : "商品";
+  route.name === "list" ? "スタンプショップ" : route.name === "upload" ? "出品する" : route.name === "author" ? "作者" : route.name === "points" ? "ポイントについて" : route.name === "manage" ? "マイ商品" : "商品";
 
 // 押したところから広がる波紋（Sennin Account の部品と同じ動き）
 const RIPPLE_TARGET = ".shop-btn,.shop-fab,.shop-card,.shop-chip,.shop-icon-btn,.pay-buy";
@@ -97,6 +97,11 @@ export function StampMarketSheet({ senninLinked, onClose }: { senninLinked: bool
           <Icon name="back" size={24} />
         </button>
         <h1 className="shop-title">{titleOf(route)}</h1>
+        {route.name === "list" && senninLinked && (
+          <button type="button" className="shop-btn text" onClick={() => push({ name: "manage" })}>
+            マイ商品
+          </button>
+        )}
         {route.name === "list" && (
           <button type="button" className="shop-btn text" onClick={() => push({ name: "points" })}>
             ポイント
@@ -106,6 +111,7 @@ export function StampMarketSheet({ senninLinked, onClose }: { senninLinked: bool
       <main className="shop-main">
         {route.name === "list" && <ListPage stored={stored} onOpen={(id) => push({ name: "detail", id })} />}
         {route.name === "points" && <PointsInfo />}
+        {route.name === "manage" && <ManagePage onNotice={notify} onNew={() => push({ name: "upload" })} />}
         {route.name === "detail" && (
           <DetailPage
             key={route.id}
@@ -176,7 +182,7 @@ function Stars({ value }: { value: number }) {
 }
 
 // 見本（誰でも見られる・端末に保存）と、購入後の本物（端末で復号）を出し分ける
-function ItemThumb({ pack, itemId, full }: { pack: ShopPack; itemId: string; full: boolean }) {
+function ItemThumb({ pack, itemId, full }: { pack: { id: string; version: number }; itemId: string; full: boolean }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -360,6 +366,7 @@ function DetailPage({
   const [confirm, setConfirm] = useState(false);
   const [linkNeeded, setLinkNeeded] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [done, setDone] = useState(false);
 
   useEffect(() => {
     getPack<Detail>(id)
@@ -396,7 +403,10 @@ function DetailPage({
       await markPurchased(pack.id, pack.name);
       await downloadPack(pack.id);
       await onChanged();
+      setDone(true);
+      await new Promise((resolve) => window.setTimeout(resolve, 1500));
       setConfirm(false);
+      setDone(false);
       onNotice(`「${pack.name}」を手に入れました。スタンプの一覧から使えます。`);
     } catch (e) {
       if (e instanceof ApiError && (e.code === "not_linked" || e.code === "relink")) {
@@ -510,6 +520,7 @@ function DetailPage({
           pack={pack}
           busy={busy}
           error={error}
+          done={done}
           onBuy={() => void buy()}
           onClose={() => !busy && setConfirm(false)}
         />
@@ -544,7 +555,21 @@ function DetailPage({
 // 表示の名前は senninaccount（仙人アカウント）。残高は仙人アカウントから取る。
 type AccountBalance = { name: string | null; pointsLinked: boolean; points: number | null; pointsError: string | null };
 
-function PurchaseSheet({ pack, busy, error, onBuy, onClose }: { pack: Detail; busy: boolean; error: string; onBuy: () => void; onClose: () => void }) {
+function PurchaseSheet({
+  pack,
+  busy,
+  error,
+  done,
+  onBuy,
+  onClose
+}: {
+  pack: Detail;
+  busy: boolean;
+  error: string;
+  done: boolean;
+  onBuy: () => void;
+  onClose: () => void;
+}) {
   const [account, setAccount] = useState<AccountBalance | null>(null);
   const [loadError, setLoadError] = useState("");
   const free = pack.price === 0;
@@ -579,6 +604,15 @@ function PurchaseSheet({ pack, busy, error, onBuy, onClose }: { pack: Detail; bu
   return (
     <div className="shop-root shop-scrim pay-scrim" onClick={onClose}>
       <div className="pay-sheet" role="dialog" aria-modal="true" aria-labelledby="pay-title" onClick={(e) => e.stopPropagation()} onPointerDown={rippleIn}>
+        {done && (
+          <div className="pay-done" role="status" aria-live="polite">
+            <svg className="pay-check" viewBox="0 0 52 52" aria-hidden="true">
+              <circle cx="26" cy="26" r="24" />
+              <path d="M15 27l7 7 15-16" />
+            </svg>
+            <p>手に入れました</p>
+          </div>
+        )}
         <header className="pay-head">
           <span id="pay-title" className="pay-brand">
             <SenninLogo size={28} />
@@ -599,7 +633,7 @@ function PurchaseSheet({ pack, busy, error, onBuy, onClose }: { pack: Detail; bu
               {pack.sellerName} ・ {pack.items.length}枚のスタンプ
             </span>
           </span>
-          <span className="pay-price">{free ? "無料" : `${pack.price} pt`}</span>
+          <span className="pay-price luxe">{free ? "無料" : `${pack.price} pt`}</span>
         </div>
 
         {!free && (
@@ -757,6 +791,230 @@ function AuthorPage({ id, stored, onOpen }: { id: string; stored: Stored; onOpen
         )}
       </section>
     </>
+  );
+}
+
+// マイ商品：自分が出品した商品の一覧。名前・紹介・価格を変える、一覧から削除する（買った人は使い続けられる）
+type MinePack = {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  version: number;
+  items: { id: string; name: string; preview?: boolean }[];
+  hidden: boolean;
+  sales: number;
+};
+
+const sendJson = (method: "PATCH" | "DELETE", body?: unknown): RequestInit => ({
+  method,
+  headers: { "content-type": "application/json" },
+  ...(body === undefined ? {} : { body: JSON.stringify(body) })
+});
+
+function ManagePage({ onNotice, onNew }: { onNotice: (text: string) => void; onNew: () => void }) {
+  const [packs, setPacks] = useState<MinePack[] | null>(null);
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState<MinePack | null>(null);
+  const [removing, setRemoving] = useState<MinePack | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api<{ packs: MinePack[] }>("/api/stamp-market/mine");
+      setPacks(data.packs);
+      setError("");
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "一覧を読めませんでした。");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // 変えたあとは、店の一覧の表示も取り直す
+  const changed = async (text: string) => {
+    await forgetCatalog();
+    await load();
+    onNotice(text);
+  };
+
+  const restore = async (pack: MinePack) => {
+    setBusy(true);
+    try {
+      await api(`/api/stamp-market/packs/${pack.id}`, sendJson("PATCH", { hidden: false }));
+      await changed(`「${pack.name}」をもう一度公開しました。`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "公開できませんでした。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (pack: MinePack) => {
+    setBusy(true);
+    try {
+      await api(`/api/stamp-market/packs/${pack.id}`, sendJson("DELETE"));
+      setRemoving(null);
+      await changed(`「${pack.name}」を一覧から削除しました。`);
+    } catch (e) {
+      setRemoving(null);
+      setError(e instanceof Error ? e.message : "削除できませんでした。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="shop-manage-head">
+        <p className="shop-hint">出品した商品の名前・紹介・価格を変えたり、一覧から削除したりできます。</p>
+        <button type="button" className="shop-btn filled small" onClick={onNew}>
+          <Icon name="plus" size={18} />
+          出品する
+        </button>
+      </div>
+      {error && <p className="shop-error">{error}</p>}
+      {packs === null && !error && <div className="shop-progress" aria-label="読み込み中" />}
+      {packs && packs.length === 0 && <div className="shop-empty">まだ出品していません。</div>}
+      {packs && packs.length > 0 && (
+        <ul className="shop-manage-list">
+          {packs.map((pack, i) => (
+            <li
+              key={pack.id}
+              className={`shop-manage-row${pack.hidden ? " is-hidden" : ""}`}
+              style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }}
+            >
+              <div className="shop-manage-thumb">
+                <ItemThumb pack={pack} itemId={pack.items[0]?.id ?? ""} full={false} />
+              </div>
+              <div className="shop-manage-body">
+                <span className="shop-manage-name">{pack.name}</span>
+                <span className="shop-manage-meta">
+                  <span className="shop-manage-price">{pack.price > 0 ? `${pack.price} pt` : "無料"}</span>
+                  <span>{pack.sales}人が購入</span>
+                  {pack.hidden && <span className="shop-pill warn">一覧から削除済み</span>}
+                </span>
+                <div className="shop-manage-actions">
+                  <button type="button" className="shop-btn outlined small" disabled={busy} onClick={() => setEditing(pack)}>
+                    <Icon name="edit" size={16} />
+                    編集・価格
+                  </button>
+                  {pack.hidden ? (
+                    <button type="button" className="shop-btn outlined small" disabled={busy} onClick={() => void restore(pack)}>
+                      再び公開
+                    </button>
+                  ) : (
+                    <button type="button" className="shop-btn danger small" disabled={busy} onClick={() => setRemoving(pack)}>
+                      <Icon name="trash" size={16} />
+                      削除
+                    </button>
+                  )}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {editing && (
+        <EditDialog
+          pack={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(text) => {
+            setEditing(null);
+            void changed(text);
+          }}
+        />
+      )}
+
+      {removing && (
+        <ShopDialog
+          title="この商品を削除しますか"
+          icon="lock"
+          danger
+          onClose={() => !busy && setRemoving(null)}
+          actions={
+            <>
+              <button type="button" className="shop-btn text" disabled={busy} onClick={() => setRemoving(null)}>
+                やめる
+              </button>
+              <button type="button" className="shop-btn danger" disabled={busy} onClick={() => void remove(removing)}>
+                {busy ? "削除しています…" : "削除する"}
+              </button>
+            </>
+          }
+        >
+          <p>「{removing.name}」は一覧から消えます。すでに買った人は、今までどおり使えます。</p>
+          <p className="shop-muted">「再び公開」で、いつでも戻せます。</p>
+        </ShopDialog>
+      )}
+    </>
+  );
+}
+
+// 商品の編集（名前・紹介・価格）。価格を変えても、すでに買った人の購入はそのまま
+function EditDialog({ pack, onSaved, onClose }: { pack: MinePack; onSaved: (text: string) => void; onClose: () => void }) {
+  const [name, setName] = useState(pack.name);
+  const [description, setDescription] = useState(pack.description);
+  const [price, setPrice] = useState(String(pack.price));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const save = async () => {
+    const value = Number(price);
+    if (!name.trim()) return setError("名前を入力してください。");
+    if (!Number.isInteger(value) || value < 0 || value > 10000) return setError("価格は0〜10000ポイントの整数で入力してください。");
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/stamp-market/packs/${pack.id}`, sendJson("PATCH", { name: name.trim(), description: description.trim(), price: value }));
+      onSaved("商品を変えました。");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "保存できませんでした。");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ShopDialog
+      title="商品を編集"
+      icon="store"
+      onClose={() => !busy && onClose()}
+      actions={
+        <>
+          <button type="button" className="shop-btn text" disabled={busy} onClick={onClose}>
+            やめる
+          </button>
+          <button type="button" className="shop-btn filled" disabled={busy} onClick={() => void save()}>
+            {busy ? "保存しています…" : "保存"}
+          </button>
+        </>
+      }
+    >
+      <label className="shop-field">
+        <input value={name} maxLength={40} disabled={busy} onChange={(e) => setName(e.target.value)} placeholder=" " />
+        <span>商品名（40文字まで）</span>
+      </label>
+      <label className="shop-field">
+        <textarea value={description} maxLength={500} disabled={busy} onChange={(e) => setDescription(e.target.value)} placeholder=" " />
+        <span>紹介文（500文字まで）</span>
+      </label>
+      <label className="shop-field">
+        <input
+          inputMode="numeric"
+          value={price}
+          disabled={busy}
+          onChange={(e) => setPrice(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))}
+          placeholder=" "
+        />
+        <span>価格（ポイント・0で無料）</span>
+        <small className="shop-help">0〜10000ポイント</small>
+      </label>
+      <p className="shop-muted">価格を変えても、すでに買った人の購入はそのままです。</p>
+      {error && <p className="shop-error">{error}</p>}
+    </ShopDialog>
   );
 }
 

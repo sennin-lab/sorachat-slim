@@ -1303,3 +1303,248 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ===== 出品ボタンの位置を右下に固定 =====
+   波紋の用の「.shop-root .shop-fab { position: relative }」が固定配置を上書きし、
+   ボタンが通常の流れに入って画面の下に出ていた。ここで固定に戻す。 */
+.shop-root .shop-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 3;
+  background: linear-gradient(135deg, var(--primary) 0%, #1b2e55 100%);
+  color: #fff8e6;
+  border: 1px solid var(--gold-line);
+  letter-spacing: 0.4px;
+}
+
+/* ===== 高級感（金のアクセント・ぼかした背景・光る価格） ===== */
+.shop-root {
+  --gold: #b8923c;
+  --gold-ink: #7a5a18;
+  --gold-soft: rgba(184, 146, 60, 0.16);
+  --gold-line: rgba(184, 146, 60, 0.55);
+}
+@media (prefers-color-scheme: dark) {
+  .shop-root {
+    --gold: #e6c575;
+    --gold-ink: #e6c575;
+    --gold-soft: rgba(230, 197, 117, 0.14);
+    --gold-line: rgba(230, 197, 117, 0.5);
+  }
+}
+
+.pay-scrim {
+  background: rgba(10, 12, 22, 0.42);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+}
+.pay-sheet {
+  position: relative;
+  background: linear-gradient(180deg, var(--s-lowest) 0%, var(--s-low) 100%);
+  border: 1px solid var(--gold-line);
+  box-shadow: 0 0 0 6px var(--gold-soft), 0 28px 64px -18px rgba(0, 0, 0, 0.5);
+  animation: pay-in 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+/* 上端の金の筋が、ゆっくり流れる */
+.pay-sheet::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  background-size: 200% 100%;
+  animation: pay-shine 2.6s linear infinite;
+  pointer-events: none;
+}
+.pay-sheet .pay-row:first-of-type .pay-thumb {
+  box-shadow: 0 0 0 1px var(--gold-line);
+}
+.pay-price.luxe {
+  font-size: 20px;
+  background: linear-gradient(100deg, #8a6a24 0%, var(--gold) 36%, #fff3c4 50%, var(--gold) 64%, #8a6a24 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: pay-gleam 3.4s ease-in-out infinite;
+}
+.pay-icon {
+  background: linear-gradient(135deg, var(--gold) 0%, #8a6a24 100%);
+  color: #fff8e0;
+}
+.pay-scrim .pay-buy {
+  position: relative;
+  overflow: hidden;
+  min-width: 148px;
+  height: 44px;
+  background: linear-gradient(135deg, #1b2236 0%, #2d3a5c 100%);
+  color: #f8e7b0;
+  border: 1px solid var(--gold-line);
+  letter-spacing: 0.6px;
+}
+/* 購入ボタンの表面を、光が一度すべる */
+.pay-scrim .pay-buy::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 50%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: skewX(-20deg);
+  animation: pay-sweep 3.6s ease-in-out 1s infinite;
+  pointer-events: none;
+}
+.pay-scrim .pay-buy:disabled {
+  background: var(--s-high);
+  color: var(--on-surface-v);
+  border-color: transparent;
+}
+.pay-scrim .pay-buy:disabled::after {
+  display: none;
+}
+
+/* 手に入れた演出：金の円が描かれ、チェックが現れる */
+.pay-done {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: var(--s-lowest);
+  animation: shop-fade 300ms var(--ease-out) both;
+}
+.pay-done p {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: 0.6px;
+  color: var(--gold-ink);
+  animation: shop-rise 500ms var(--ease-out) 380ms both;
+}
+.pay-check {
+  width: 88px;
+  height: 88px;
+}
+.pay-check circle {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.6;
+  stroke-dasharray: 152;
+  stroke-dashoffset: 152;
+  animation: pay-draw 700ms var(--ease-out) forwards;
+}
+.pay-check path {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: pay-draw 480ms var(--ease-out) 620ms forwards;
+}
+
+/* ===== マイ商品 ===== */
+.shop-manage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.shop-manage-head .shop-hint {
+  margin: 0;
+  flex: 1;
+}
+.shop-manage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.shop-manage-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--r-m);
+  background: var(--s-low);
+  box-shadow: var(--elev1);
+  border: 1px solid var(--gold-soft);
+  animation: shop-rise var(--t-mid) var(--ease-out) both;
+}
+.shop-manage-row.is-hidden {
+  opacity: 0.72;
+  border-style: dashed;
+  border-color: var(--outline-v);
+}
+.shop-manage-thumb {
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-m);
+  background: var(--s-high);
+  overflow: hidden;
+}
+.shop-manage-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.shop-manage-name {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-manage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--on-surface-v);
+}
+.shop-manage-price {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--gold-ink);
+  font-variant-numeric: tabular-nums;
+}
+.shop-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+@keyframes pay-in {
+  from { opacity: 0; transform: translateY(28px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pay-shine {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@keyframes pay-gleam {
+  0%, 100% { background-position: 100% 0; }
+  50% { background-position: 0 0; }
+}
+@keyframes pay-sweep {
+  0% { left: -60%; }
+  55%, 100% { left: 130%; }
+}
+@keyframes pay-draw {
+  to { stroke-dashoffset: 0; }
+}

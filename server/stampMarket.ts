@@ -56,22 +56,44 @@ async function worker(path: string, init: RequestInit = {}): Promise<globalThis.
   });
 }
 
+type AdminRow = { pack_id: string; name: string | null; description: string | null; price: number | null; hidden: boolean };
+
+// 保存先の一覧に、出品した人がこの画面で変えた設定（名前・紹介・価格・一覧からの削除）を重ねる。
+// 画像そのものは変えない（画像の差し替えは、暗号化して保存し直す必要があるため）。
 let listCache: { at: number; packs: PackMeta[] } | null = null;
-// 一覧は60秒だけ覚える（購入や送信の確認のたびに保存先へ行かないように）
-async function allPacks(force = false): Promise<PackMeta[]> {
+// 一覧から外している商品（買った人は、引き続き使える）
+let hiddenIds = new Set<string>();
+
+// 一覧（一覧から外した商品も含む）。60秒だけ覚える
+async function loadAll(force = false): Promise<PackMeta[]> {
   if (!force && listCache && Date.now() - listCache.at < 60_000) return listCache.packs;
   const res = await worker("/v1/internal/packs");
   if (!res.ok) throw new MarketError(502, "スタンプ一覧を読めませんでした。");
   const data = (await res.json()) as { packs: PackMeta[] };
-  listCache = { at: Date.now(), packs: data.packs };
-  return data.packs;
+  const { data: rows, error } = await sb.from("sc_stamp_pack_admin").select("pack_id, name, description, price, hidden");
+  if (error) console.error("[stamp-market] 商品の設定を読めませんでした（supabase/18_stamp_pack_admin.sql を実行してください）", error.message);
+  const admin = new Map(((rows ?? []) as AdminRow[]).map((r) => [r.pack_id, r]));
+  hiddenIds = new Set([...admin.values()].filter((r) => r.hidden).map((r) => r.pack_id));
+  const packs = data.packs.map((pack) => {
+    const a = admin.get(pack.id);
+    if (!a) return pack;
+    return { ...pack, name: a.name ?? pack.name, description: a.description ?? pack.description, price: a.price ?? pack.price };
+  });
+  listCache = { at: Date.now(), packs };
+  return packs;
 }
 
+// 販売中（一覧から外していない）の商品
+async function allPacks(force = false): Promise<PackMeta[]> {
+  return (await loadAll(force)).filter((p) => !hiddenIds.has(p.id));
+}
+
+// 商品を一つ探す（一覧から外した商品も含む。買った人が鍵や画像を受け取るため）
 async function findPack(id: string): Promise<PackMeta | null> {
-  const cached = (await allPacks()).find((p) => p.id === id);
+  const cached = (await loadAll()).find((p) => p.id === id);
   if (cached) return cached;
   // 一覧になければ、最新の一覧をもう一度取る（登録直後のパック）
-  return (await allPacks(true)).find((p) => p.id === id) ?? null;
+  return (await loadAll(true)).find((p) => p.id === id) ?? null;
 }
 
 async function senninIdOf(userId: string): Promise<string | null> {
@@ -161,6 +183,7 @@ stampMarket.get("/stamp-market/packs/:id", async (req, res, next) => {
     if (!UUID.test(packId)) throw new MarketError(404, "商品が見つかりません。");
     const pack = await findPack(packId);
     if (!pack) throw new MarketError(404, "商品が見つかりません。");
+    if (hiddenIds.has(packId) && pack.seller_id !== me && !(await ownsPack(me, packId))) throw new MarketError(404, "商品が見つかりません。");
     const owned = await ownsPack(me, packId);
     const ratings = await ratingsFor([packId]);
     const { data: mine } = await sb.from("sc_stamp_reviews").select("rating, comment").eq("pack_id", packId).eq("user_id", me).maybeSingle();
@@ -281,6 +304,9 @@ stampMarket.post("/stamp-market/packs/:id/purchase", async (req, res, next) => {
     const packId = String(req.params.id);
     const pack = await findPack(packId);
     if (!pack) throw new MarketError(404, "スタンプが見つかりません。");
+    if (hiddenIds.has(packId) && pack.seller_id !== me && !(await ownsPack(me, packId))) {
+      throw new MarketError(404, "このスタンプは、いまは販売していません。");
+    }
     if (await ownsPack(me, packId)) {
       res.json({ ok: true, owned: true });
       return;
@@ -439,6 +465,77 @@ stampMarket.get("/stamp-market/preview/:packId/:version/:itemId", async (req, re
     res.set("Content-Type", "image/webp");
     res.set("Cache-Control", "private, max-age=86400");
     res.send(bytes);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 出品した人の商品一覧（一覧から外したものも含む。購入数つき。購入した本人は数えない）
+stampMarket.get("/stamp-market/mine", async (_req, res, next) => {
+  try {
+    const me = currentUserId(res);
+    const mine = (await loadAll()).filter((p) => p.seller_id === me);
+    const ids = mine.map((p) => p.id);
+    const sales = new Map<string, number>();
+    if (ids.length) {
+      const { data } = await sb.from("sc_stamp_purchases").select("pack_id, user_id").in("pack_id", ids);
+      for (const row of (data ?? []) as { pack_id: string; user_id: string }[]) {
+        if (row.user_id === me) continue;
+        sales.set(row.pack_id, (sales.get(row.pack_id) ?? 0) + 1);
+      }
+    }
+    res.set("Cache-Control", "no-store");
+    res.json({
+      packs: mine.map(({ seller_id, ...pack }) => ({ ...pack, hidden: hiddenIds.has(pack.id), sales: sales.get(pack.id) ?? 0 }))
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 商品の変更（名前・紹介・価格・一覧に出すか）。出品した本人だけ。買った人の購入には影響しない
+const manageSchema = z.object({
+  name: z.string().trim().min(1).max(40).optional(),
+  description: z.string().trim().max(500).optional(),
+  price: z.number().int().min(0).max(MAX_PACK_PRICE).optional(),
+  hidden: z.boolean().optional()
+});
+
+async function setPackAdmin(me: string, packId: string, change: { name?: string; description?: string; price?: number; hidden?: boolean }) {
+  if (!UUID.test(packId)) throw new MarketError(404, "商品が見つかりません。");
+  const pack = await findPack(packId);
+  if (!pack) throw new MarketError(404, "商品が見つかりません。");
+  if (pack.seller_id !== me) throw new MarketError(403, "自分の商品だけ変えられます。");
+  const saved = {
+    name: change.name ?? pack.name,
+    description: change.description ?? pack.description ?? "",
+    price: change.price ?? pack.price,
+    hidden: change.hidden ?? hiddenIds.has(packId)
+  };
+  const { error } = await sb
+    .from("sc_stamp_pack_admin")
+    .upsert({ pack_id: packId, ...saved, updated_at: new Date().toISOString() }, { onConflict: "pack_id" });
+  if (error) throw new MarketError(500, "変更を保存できませんでした。");
+  listCache = null;
+  return saved;
+}
+
+stampMarket.patch("/stamp-market/packs/:id", async (req, res, next) => {
+  try {
+    const parsed = manageSchema.safeParse(req.body);
+    if (!parsed.success) throw new MarketError(400, "内容が正しくありません（名前は1〜40文字、価格は0〜10000の整数）。");
+    const saved = await setPackAdmin(currentUserId(res), String(req.params.id), parsed.data);
+    res.json({ ok: true, ...saved });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 削除：一覧から外す。買った人は今までどおり使える。PATCH で hidden を false にすると、もう一度出せる
+stampMarket.delete("/stamp-market/packs/:id", async (req, res, next) => {
+  try {
+    await setPackAdmin(currentUserId(res), String(req.params.id), { hidden: true });
+    res.json({ ok: true });
   } catch (error) {
     next(error);
   }
