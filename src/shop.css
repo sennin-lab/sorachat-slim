@@ -977,3 +977,329 @@
   cursor: default;
   box-shadow: none;
 }
+
+/* ---- クリスマスイベント（落ち着いた配色。Material の面と角丸に合わせる）---- */
+.xmas-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.xmas-tab {
+  flex: 1;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.xmas-tab.is-on {
+  background: var(--tonal);
+  color: var(--tonal-text);
+  font-weight: 500;
+}
+.xmas-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.xmas-lead,
+.xmas-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.xmas-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.xmas-card h2,
+.xmas-section h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+.xmas-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.xmas-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+  flex: 1;
+  min-width: 0;
+}
+.xmas-field input,
+.xmas-field textarea {
+  font: inherit;
+  font-size: max(16px, 1em);
+  color: var(--text);
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.xmas-field textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+.xmas-row2 {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.xmas-btn {
+  align-self: flex-end;
+  height: 40px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.xmas-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.xmas-btn.text {
+  background: transparent;
+  color: var(--danger);
+  padding: 0 8px;
+  align-self: auto;
+}
+.xmas-plan-body {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.xmas-muted {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.xmas-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+.xmas-answers {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.xmas-chip {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.xmas-chip.is-on {
+  background: var(--tonal);
+  color: var(--tonal-text);
+  border-color: transparent;
+}
+.xmas-chip:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.xmas-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--raised);
+  font-size: 12px;
+}
+.xmas-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.xmas-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.xmas-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.xmas-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xmas-loading {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--tonal);
+}
+.xmas-mine {
+  align-items: center;
+  text-align: center;
+}
+.xmas-score {
+  font-size: 40px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.xmas-ranking {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.xmas-ranking li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.xmas-ranking li.is-me {
+  background: var(--mine);
+  color: var(--mine-text);
+  border-color: transparent;
+}
+.xmas-rank {
+  width: 28px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.xmas-points {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+/* ---- 動き（Sennin Account と同じ速さ・同じ曲線）---- */
+@keyframes shop-pop {
+  from { opacity: 0; transform: scale(0.4) rotate(-25deg); }
+}
+@keyframes shop-ripple-out {
+  60% { opacity: 0.12; }
+  to { transform: scale(1); opacity: 0; }
+}
+.shop-root .shop-btn,
+.shop-root .shop-fab,
+.shop-root .shop-card,
+.shop-root .shop-chip,
+.shop-root .shop-icon-btn,
+.shop-root .pay-buy {
+  position: relative;
+  overflow: hidden;
+}
+.shop-ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.14;
+  transform: scale(0);
+  pointer-events: none;
+  animation: shop-ripple-out 550ms var(--ease) forwards;
+}
+.shop-root .shop-btn:active:not(:disabled),
+.shop-root .pay-buy:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.shop-card {
+  transition: box-shadow var(--t-short) var(--ease), transform var(--t-short) var(--ease);
+}
+.shop-card:hover {
+  transform: translateY(-2px);
+}
+.shop-card:active {
+  transform: scale(0.98);
+}
+.pay-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.sennin-logo {
+  flex: none;
+  animation: shop-pop 700ms var(--spring) backwards;
+}
+.pay-wordmark {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  color: var(--primary);
+  animation: shop-rise var(--t-mid) var(--ease-out) 120ms backwards;
+}
+.pay-sheet > .pay-row,
+.pay-sheet > .pay-error,
+.pay-sheet > .pay-foot,
+.pay-sheet > .pay-actions {
+  animation: shop-rise var(--t-long) var(--ease-out) backwards;
+}
+.pay-sheet > .pay-row:nth-of-type(2) { animation-delay: 60ms; }
+.pay-sheet > .pay-row:nth-of-type(3) { animation-delay: 120ms; }
+.pay-sheet > .pay-foot { animation-delay: 180ms; }
+.pay-sheet > .pay-actions { animation-delay: 220ms; }
+.pay-scrim .pay-sheet .pay-buy {
+  transition: box-shadow var(--t-short) var(--ease), transform var(--t-short) var(--ease), opacity var(--t-short);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-root *,
+  .shop-root *::before,
+  .shop-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

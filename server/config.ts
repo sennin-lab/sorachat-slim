@@ -124,15 +124,13 @@ export function missingSenninSettings(): string[] {
   return missing;
 }
 
-// スタンプマーケット（画像は Cloudflare Workers + D1 に保存し、CDN から暗号化したまま配る）
+// スタンプマーケット（画像は Cloudflare Workers + D1 に暗号化して保存。配信はこのサーバーが中継する）
 // 空なら、マーケットは「準備中」と表示される（チャットのスタンプは今まで通り使える）
 export const stampMarketConfig = {
   // Workers の場所（例: https://sorachat-stamp-market.example.workers.dev）
   workerUrl: env("STAMP_MARKET_WORKER_URL").replace(/\/+$/, ""),
   // Workers と共有する合言葉（Workers 側の INTERNAL_TOKEN と同じ値）
   internalToken: env("STAMP_MARKET_INTERNAL_TOKEN"),
-  // 画像を配る CDN の場所（Cloudflare の経由で Workers に届く独自ドメイン）。アプリはここから暗号化された画像を取る
-  cdnUrl: env("STAMP_MARKET_CDN_URL").replace(/\/+$/, ""),
   // 販売したとき、販売者に入るポイントの割合（％）。既定は 0（入らない）。決めてから変更してください
   sellerPercent: Math.min(100, Math.max(0, Math.floor(Number(env("STAMP_SELLER_PERCENT") || 0)) || 0))
 };

@@ -21,6 +21,7 @@ import { AddFriendSheet } from "./AddFriendSheet";
 import { FriendsTab } from "./FriendsTab";
 import { Icon } from "./Icon";
 import { NewChatSheet } from "./NewChatSheet";
+import { ChristmasSheet } from "./ChristmasSheet";
 import { ProfileSheet } from "./ProfileSheet";
 import { SettingsSheet } from "./SettingsSheet";
 import { UserProfileSheet } from "./UserProfileSheet";
@@ -96,6 +97,7 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
   const [showYouTube, setShowYouTube] = useState(false);
   const [showBoard, setShowBoard] = useState(false);
   const [showStampMarket, setShowStampMarket] = useState(false);
+  const [showChristmas, setShowChristmas] = useState(false);
   const [showMemo, setShowMemo] = useState(false);
   const [showNotifyPrompt, setShowNotifyPrompt] = useState(() => shouldAskNotify(me));
   // 仙人アカウントの連携の確認（通知の確認のあとに出す）
@@ -376,6 +378,15 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
                   </button>
                 </li>
                 <li>
+                  <button onClick={() => setShowChristmas(true)}>
+                    <span className="option-icon">
+                      <Icon name="star" size={20} />
+                    </span>
+                    クリスマス
+                    <Icon name="chevron" size={18} className="chev" />
+                  </button>
+                </li>
+                <li>
                   <button onClick={() => setShowStampMarket(true)}>
                     <span className="option-icon">
                       <Icon name="store" size={20} />
@@ -496,6 +507,17 @@ export function Home({ me, onMeChange, onLogout }: { me: Me; onMeChange: (me: Me
           onChange={onMeChange}
           onClose={() => setShowSettings(false)}
           onLogout={onLogout}
+        />
+      )}
+      {showChristmas && (
+        <ChristmasSheet
+          onClose={() => setShowChristmas(false)}
+          onOpen={(id) => {
+            setShowChristmas(false);
+            setTab("talk");
+            select(id);
+            refresh();
+          }}
         />
       )}
       {showNew && (

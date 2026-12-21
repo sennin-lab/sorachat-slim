@@ -14,7 +14,7 @@
 import express, { type Express } from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
-import { config, stampMarketConfig as market } from "./config.js";
+import { config } from "./config.js";
 
 // プロキシを何段信用するか（X-Forwarded-For の最後の1つを使う）
 export const TRUST_PROXY_HOPS = 1;
@@ -40,15 +40,6 @@ function supabaseOrigins(): string[] {
   }
 }
 
-// スタンプ画像の CDN（設定があれば、その origin だけ許可する）
-function stampCdnOrigins(): string[] {
-  try {
-    return market.cdnUrl ? [new URL(market.cdnUrl).origin] : [];
-  } catch {
-    return [];
-  }
-}
-
 // Express に共通の安全設定を入れる。順番が大事なので、app を作ったらすぐ呼ぶ
 export function applySecurity(app: Express) {
   app.set("trust proxy", TRUST_PROXY_HOPS);
@@ -56,10 +47,9 @@ export function applySecurity(app: Express) {
     helmet({
       contentSecurityPolicy: {
         directives: {
-          "img-src": ["'self'", "data:", "blob:", "https://i.ytimg.com", ...stampCdnOrigins()],
-          // スタンプの暗号化された画像（CDN）を取りに行く先
-          // 自分の Supabase（リアルタイムの接続）と、スタンプの CDN だけを許可する（helmet の既定 'self' に加える）
-          "connect-src": ["'self'", ...supabaseOrigins(), ...stampCdnOrigins()],
+          "img-src": ["'self'", "data:", "blob:", "https://i.ytimg.com"],
+          // 自分の Supabase（リアルタイムの接続）だけを許可する（helmet の既定 'self' に加える）
+          "connect-src": ["'self'", ...supabaseOrigins()],
           // 動画の埋め込み。src/YouTubeSheet.tsx の EMBED_ORIGIN と揃える
           "frame-src": ["'self'", "https://www.youtube-nocookie.com"]
         }

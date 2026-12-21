@@ -2,7 +2,7 @@
 //
 // 安全の考え方
 // ・鍵（パックの復号キー）は「購入した人」か「チャットで送られてきた人」だけに渡す。
-// ・鍵は no-store で返し、CDN には載せない。暗号化された画像だけが CDN に載る。
+// ・鍵は no-store で返す。画像（暗号化されたもの・見本）は、このサーバーが Workers から中継する。
 // ・購入のポイント消費は仙人アカウント側で行う。二重に引かれないよう、同じ購入には同じ idempotency_key を付ける。
 // ・販売者のポイント入金は STAMP_SELLER_PERCENT の割合で行う（既定 0）。
 import { randomUUID } from "node:crypto";
@@ -11,6 +11,7 @@ import { z } from "zod";
 import { currentUserId, requireAuth } from "./auth.js";
 import { config, stampMarketConfig as market } from "./config.js";
 import { sb } from "./supabase.js";
+import { ensurePreviews } from "./previews.js";
 import { adjustPoints, idempotencyKey, PointsError } from "./senninPoints.js";
 
 export const stampMarket = Router();
@@ -39,7 +40,7 @@ type PackMeta = {
   seller_id: string;
   seller_name: string;
   version: number;
-  items: { id: string; name: string }[];
+  items: { id: string; name: string; preview?: boolean }[];
 };
 
 // ---- Workers との通信 ----
@@ -140,7 +141,6 @@ stampMarket.get("/stamp-market/packs", async (_req, res, next) => {
     const ratings = await ratingsFor(packs.map((p) => p.id));
     res.set("Cache-Control", "no-store");
     res.json({
-      cdnUrl: market.cdnUrl,
       packs: packs.map(({ seller_id, ...pack }) => ({
         ...pack,
         owned: owned.has(pack.id),
@@ -175,7 +175,6 @@ stampMarket.get("/stamp-market/packs/:id", async (req, res, next) => {
       mine: seller_id === me,
       rating: ratings.get(packId) ?? { average: 0, count: 0 },
       myReview: (mine as { rating: number; comment: string } | null) ?? null,
-      cdnUrl: market.cdnUrl
     });
   } catch (error) {
     next(error);
@@ -250,7 +249,6 @@ stampMarket.get("/stamp-market/authors/:id", async (req, res, next) => {
     const ownedSet = new Set((owned ?? []).map((r) => (r as { pack_id: string }).pack_id));
     res.set("Cache-Control", "no-store");
     res.json({
-      cdnUrl: market.cdnUrl,
       author: { id: authorId, name: (author as { display_name: string }).display_name },
       packs: packs.map(({ seller_id, ...pack }) => ({
         ...pack,
@@ -318,15 +316,41 @@ stampMarket.get("/stamp-market/packs/:id/key", async (req, res, next) => {
     const me = currentUserId(res);
     const packId = String(req.params.id);
     if (!/^[0-9a-f-]{36}$/i.test(packId)) throw new MarketError(404, "スタンプが見つかりません。");
-    const allowed = (await ownsPack(me, packId)) || (await receivedPack(me, packId));
-    if (!allowed) throw new MarketError(403, "このスタンプを使う権利がありません。購入するか、送ってもらってください。");
     const pack = await findPack(packId);
     if (!pack) throw new MarketError(404, "スタンプが見つかりません。");
+    // 出品した本人、購入した人、送られた人だけ鍵をもらえる
+    const allowed = pack.seller_id === me || (await ownsPack(me, packId)) || (await receivedPack(me, packId));
+    if (!allowed) throw new MarketError(403, "このスタンプを使う権利がありません。購入するか、送ってもらってください。");
     const keyRes = await worker(`/v1/internal/packs/${packId}/key`);
     if (!keyRes.ok) throw new MarketError(502, "スタンプを読めませんでした。");
     const data = (await keyRes.json()) as { id: string; name: string; version: number; key: string };
     res.set("Cache-Control", "no-store");
-    res.json({ id: data.id, name: data.name, version: data.version, key: data.key, cdnUrl: market.cdnUrl });
+    res.json({ id: data.id, name: data.name, version: data.version, key: data.key });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 暗号化された画像の束を、このサーバー経由で返す（購入した人・送られた人・出品した人だけ）。
+// 中身は暗号文なので、鍵を持たない人には読めない
+stampMarket.get("/stamp-market/packs/:id/v/:version/bundle", async (req, res, next) => {
+  try {
+    const packId = String(req.params.id);
+    const version = Number(req.params.version);
+    if (!UUID.test(packId) || !Number.isInteger(version) || version < 1) throw new MarketError(404, "スタンプが見つかりません。");
+    const me = currentUserId(res);
+    const pack = await findPack(packId);
+    if (!pack) throw new MarketError(404, "スタンプが見つかりません。");
+    const allowed = pack.seller_id === me || (await ownsPack(me, packId)) || (await receivedPack(me, packId));
+    if (!allowed) throw new MarketError(403, "このスタンプを使う権利がありません。");
+    if (!market.workerUrl) throw new MarketError(503, "スタンプマーケットは準備中です。");
+    const upstream = await fetch(`${market.workerUrl}/v1/packs/${packId}/v/${version}/bundle`, { signal: AbortSignal.timeout(20_000) }).catch(() => {
+      throw new MarketError(502, "スタンプの画像を取得できませんでした。");
+    });
+    if (upstream.status === 404) throw new MarketError(404, "スタンプが見つかりません。");
+    if (!upstream.ok) throw new MarketError(502, "スタンプの画像を取得できませんでした。");
+    res.set("Cache-Control", "private, max-age=86400");
+    res.type("application/json").send(Buffer.from(await upstream.arrayBuffer()));
   } catch (error) {
     next(error);
   }
@@ -384,7 +408,7 @@ stampMarket.post("/stamp-market/packs", async (req, res, next) => {
   }
 });
 
-// 見本の画像を、このサーバー経由で返す（CDN が未設定でも見本を出せるように）。
+// 見本の画像を、このサーバー経由で返す。
 // 見本は暗号化しない小さい画像で、購入前から誰でも見られるもの。版の番号つきなので長く覚えてよい
 stampMarket.get("/stamp-market/preview/:packId/:version/:itemId", async (req, res, next) => {
   try {
@@ -395,11 +419,20 @@ stampMarket.get("/stamp-market/preview/:packId/:version/:itemId", async (req, re
       throw new MarketError(404, "見本が見つかりません。");
     }
     if (!market.workerUrl) throw new MarketError(503, "スタンプマーケットは準備中です。");
-    const upstream = await fetch(`${market.workerUrl}/v1/packs/${packId}/v/${version}/preview/${itemId}`, {
-      signal: AbortSignal.timeout(15_000)
-    }).catch(() => {
-      throw new MarketError(502, "見本を取得できませんでした。");
-    });
+    const fetchPreview = () =>
+      fetch(`${market.workerUrl}/v1/packs/${packId}/v/${version}/preview/${itemId}`, { signal: AbortSignal.timeout(15_000) }).catch(() => {
+        throw new MarketError(502, "見本を取得できませんでした。");
+      });
+    let upstream = await fetchPreview();
+    if (upstream.status === 404) {
+      // 見本がまだ無い（古い商品など）：サーバーで作ってから、もう一度取る
+      const pack = await findPack(packId);
+      if (pack && pack.items.some((i) => i.id === itemId)) {
+        await ensurePreviews(packId).catch((error) => console.error("[stamp-preview]", error));
+        listCache = null;
+        upstream = await fetchPreview();
+      }
+    }
     if (upstream.status === 404) throw new MarketError(404, "見本がありません。");
     if (!upstream.ok) throw new MarketError(502, "見本を取得できませんでした。");
     const bytes = Buffer.from(await upstream.arrayBuffer());

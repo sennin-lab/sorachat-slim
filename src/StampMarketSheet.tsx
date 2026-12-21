@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import { toStampImage, toStampPreview, type StampImageData } from "./stampImage";
 import { downloadPack, markPurchased, packItemUrl, allStoredPacks, prefetchPack } from "./stampPacks";
 import { forgetCatalog, getAuthor, getList, getPack, getReviews, previewUrl } from "./stampCatalog";
+import { SenninLogo } from "./SenninLogo";
 
 type Rating = { average: number; count: number };
 type ShopPack = {
@@ -16,12 +17,12 @@ type ShopPack = {
   price: number;
   version: number;
   seller_name: string;
-  items: { id: string; name: string }[];
+  items: { id: string; name: string; preview?: boolean }[];
   owned: boolean;
   mine: boolean;
   rating: Rating;
 };
-type Detail = ShopPack & { sellerId: string; sellerName: string; myReview: { rating: number; comment: string } | null; cdnUrl: string };
+type Detail = ShopPack & { sellerId: string; sellerName: string; myReview: { rating: number; comment: string } | null };
 type Review = { name: string; rating: number; comment: string; createdAt: string };
 type Route = { name: "list" } | { name: "detail"; id: string } | { name: "author"; id: string } | { name: "upload" } | { name: "points" };
 // 端末の状態：ready＝購入済みで保存済み／pending＝購入済みで未保存／received＝送られてきて保存済み（未購入）
@@ -31,6 +32,47 @@ type Stored = Record<string, StoredState>;
 
 const titleOf = (route: Route) =>
   route.name === "list" ? "スタンプショップ" : route.name === "upload" ? "出品する" : route.name === "author" ? "作者" : route.name === "points" ? "ポイントについて" : "商品";
+
+// 押したところから広がる波紋（Sennin Account の部品と同じ動き）
+const RIPPLE_TARGET = ".shop-btn,.shop-fab,.shop-card,.shop-chip,.shop-icon-btn,.pay-buy";
+function rippleIn(e: { target: EventTarget | null; clientX: number; clientY: number }) {
+  if (!(e.target instanceof Element)) return;
+  const el = e.target.closest<HTMLElement>(RIPPLE_TARGET);
+  if (!el || (el as HTMLButtonElement).disabled) return;
+  const r = el.getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const y = e.clientY - r.top;
+  const d = 2 * Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y));
+  const span = document.createElement("span");
+  span.className = "shop-ripple";
+  span.style.width = span.style.height = `${d}px`;
+  span.style.left = `${x - d / 2}px`;
+  span.style.top = `${y - d / 2}px`;
+  el.append(span);
+  window.setTimeout(() => span.remove(), 600);
+}
+
+// 残高の数字を、少しずつ増やして見せる（900ms・3次のイーズアウト）
+function useCountUp(target: number, ready: boolean): number {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    if (!ready) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setValue(target);
+      return;
+    }
+    let frame = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      const p = Math.min((now - start) / 900, 1);
+      setValue(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target, ready]);
+  return value;
+}
 
 export function StampMarketSheet({ senninLinked, onClose }: { senninLinked: boolean; onClose: () => void }) {
   const [stack, setStack] = useState<Route[]>([{ name: "list" }]);
@@ -49,7 +91,7 @@ export function StampMarketSheet({ senninLinked, onClose }: { senninLinked: bool
   }, [snack]);
 
   return (
-    <div className="shop-root shop-page" role="dialog" aria-label={titleOf(route)}>
+    <div className="shop-root shop-page" role="dialog" aria-label={titleOf(route)} onPointerDown={rippleIn}>
       <header className="shop-topbar">
         <button type="button" className="shop-icon-btn" onClick={back} aria-label="戻る">
           <Icon name="back" size={24} />
@@ -134,16 +176,16 @@ function Stars({ value }: { value: number }) {
 }
 
 // 見本（誰でも見られる・端末に保存）と、購入後の本物（端末で復号）を出し分ける
-function ItemThumb({ pack, itemId, cdnUrl, full }: { pack: ShopPack; itemId: string; cdnUrl: string; full: boolean }) {
+function ItemThumb({ pack, itemId, full }: { pack: ShopPack; itemId: string; full: boolean }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    const load = full ? packItemUrl(pack.id, itemId) : previewUrl(pack.id, pack.version, itemId, cdnUrl);
+    const load = full ? packItemUrl(pack.id, itemId) : previewUrl(pack.id, pack.version, itemId);
     void load.then((url) => alive && setSrc(url)).catch(() => alive && setSrc(null));
     return () => {
       alive = false;
     };
-  }, [pack.id, pack.version, itemId, full, cdnUrl]);
+  }, [pack.id, pack.version, itemId, full]);
 
   if (src) return <img className="shop-thumb" src={src} alt="" />;
   return (
@@ -153,17 +195,17 @@ function ItemThumb({ pack, itemId, cdnUrl, full }: { pack: ShopPack; itemId: str
   );
 }
 
-function PackCard({ pack, cdnUrl, state, index, onOpen }: { pack: ShopPack; cdnUrl: string; state?: StoredState; index: number; onOpen: (id: string) => void }) {
+function PackCard({ pack, state, index, onOpen }: { pack: ShopPack; state?: StoredState; index: number; onOpen: (id: string) => void }) {
   // 購入前でも中身が分かるように、見本を最大4枚並べる
   const shown = pack.items.slice(0, 4);
   const multi = shown.length > 1;
   return (
     <button type="button" className="shop-card shop-rise" style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }} onClick={() => onOpen(pack.id)}>
       <span className={`shop-card-media${multi ? " is-multi" : ""}`}>
-        {shown.length === 0 && <ItemThumb pack={pack} itemId="" cdnUrl={cdnUrl} full={state === "ready"} />}
+        {shown.length === 0 && <ItemThumb pack={pack} itemId="" full={state === "ready" || pack.mine} />}
         {shown.map((item) => (
           <span key={item.id} className="shop-card-cell">
-            <ItemThumb pack={pack} itemId={item.id} cdnUrl={cdnUrl} full={state === "ready"} />
+            <ItemThumb pack={pack} itemId={item.id} full={state === "ready" || pack.mine} />
           </span>
         ))}
         {pack.items.length > 0 && <span className="shop-card-count">{pack.items.length}枚</span>}
@@ -208,12 +250,12 @@ function PointsInfo() {
 type SortKey = "new" | "rating" | "cheap";
 
 function ListPage({ stored, onOpen }: { stored: Stored; onOpen: (id: string) => void }) {
-  const [data, setData] = useState<{ cdnUrl: string; packs: ShopPack[] } | null>(null);
+  const [data, setData] = useState<{ packs: ShopPack[] } | null>(null);
   const [error, setError] = useState("");
   const [sort, setSort] = useState<SortKey>("new");
 
   useEffect(() => {
-    getList<{ cdnUrl: string; packs: ShopPack[] }>()
+    getList<{ packs: ShopPack[] }>()
       .then(setData)
       .catch((e) => setError(e instanceof ApiError ? e.message : "一覧を読めませんでした。"));
   }, []);
@@ -248,7 +290,7 @@ function ListPage({ stored, onOpen }: { stored: Stored; onOpen: (id: string) => 
       {sorted && sorted.length > 0 && (
         <div className="shop-grid">
           {sorted.map((pack, i) => (
-            <PackCard key={pack.id} pack={pack} cdnUrl={data?.cdnUrl ?? ""} state={stored[pack.id]} index={i} onOpen={onOpen} />
+            <PackCard key={pack.id} pack={pack} state={stored[pack.id]} index={i} onOpen={onOpen} />
           ))}
         </div>
       )}
@@ -335,7 +377,7 @@ function DetailPage({
     setBusy(true);
     setError("");
     try {
-      await prefetchPack(pack.id, pack.name, pack.version, pack.cdnUrl);
+      await prefetchPack(pack.id, pack.name, pack.version);
       await onChanged();
       onNotice(`「${pack.name}」を端末に保存しました。購入すると使えます。`);
     } catch (e) {
@@ -393,7 +435,7 @@ function DetailPage({
     <>
       <section className="shop-hero shop-rise">
         <div className="shop-hero-media">
-          <ItemThumb pack={pack} itemId={pack.items[0]?.id ?? ""} cdnUrl={pack.cdnUrl} full={state === "ready"} />
+          <ItemThumb pack={pack} itemId={pack.items[0]?.id ?? ""} full={state === "ready" || pack.mine} />
         </div>
         <h2 className="shop-headline">{pack.name}</h2>
         <button type="button" className="shop-author-link" onClick={() => onOpenAuthor(pack.sellerId)}>
@@ -452,7 +494,7 @@ function DetailPage({
           {pack.items.map((item) => (
             <div key={item.id} className="shop-stamp-tile">
               <span className="media">
-                <ItemThumb pack={pack} itemId={item.id} cdnUrl={pack.cdnUrl} full={state === "ready"} />
+                <ItemThumb pack={pack} itemId={item.id} full={state === "ready" || pack.mine} />
               </span>
               <small>{item.name}</small>
             </div>
@@ -522,6 +564,7 @@ function PurchaseSheet({ pack, busy, error, onBuy, onClose }: { pack: Detail; bu
   }, [onClose]);
 
   const balance = account?.points ?? null;
+  const shownBalance = useCountUp(balance ?? 0, balance !== null);
   const after = balance !== null ? balance - pack.price : null;
   const short = !free && balance !== null && balance < pack.price;
   const unknown = !free && (loadError !== "" || account === null || !account.pointsLinked || balance === null);
@@ -531,14 +574,15 @@ function PurchaseSheet({ pack, busy, error, onBuy, onClose }: { pack: Detail; bu
   if (loadError) balanceText = loadError;
   else if (account && !account.pointsLinked) balanceText = "ポイントの連携が必要です";
   else if (account?.pointsError) balanceText = account.pointsError;
-  else if (balance !== null) balanceText = `senninaccount の残高：${balance} pt`;
+  else if (balance !== null) balanceText = `senninaccount の残高：${shownBalance} pt`;
 
   return (
     <div className="shop-root shop-scrim pay-scrim" onClick={onClose}>
-      <div className="pay-sheet" role="dialog" aria-modal="true" aria-labelledby="pay-title" onClick={(e) => e.stopPropagation()}>
+      <div className="pay-sheet" role="dialog" aria-modal="true" aria-labelledby="pay-title" onClick={(e) => e.stopPropagation()} onPointerDown={rippleIn}>
         <header className="pay-head">
           <span id="pay-title" className="pay-brand">
-            senninaccount
+            <SenninLogo size={28} />
+            <span className="pay-wordmark">senninaccount</span>
           </span>
           <button type="button" className="shop-icon-btn" aria-label="閉じる" disabled={busy} onClick={onClose}>
             <Icon name="close" size={24} />
@@ -547,7 +591,7 @@ function PurchaseSheet({ pack, busy, error, onBuy, onClose }: { pack: Detail; bu
 
         <div className="pay-row pay-item">
           <span className="pay-thumb">
-            <ItemThumb pack={pack} itemId={pack.items[0]?.id ?? ""} cdnUrl={pack.cdnUrl} full={false} />
+            <ItemThumb pack={pack} itemId={pack.items[0]?.id ?? ""} full={false} />
           </span>
           <span className="pay-item-text">
             <span className="pay-item-name">{pack.name}</span>
@@ -677,11 +721,11 @@ function ReviewSection({ pack, onPosted, onNotice }: { pack: Detail; onPosted: (
 }
 
 function AuthorPage({ id, stored, onOpen }: { id: string; stored: Stored; onOpen: (id: string) => void }) {
-  const [data, setData] = useState<{ cdnUrl: string; author: { id: string; name: string }; packs: ShopPack[] } | null>(null);
+  const [data, setData] = useState<{ author: { id: string; name: string }; packs: ShopPack[] } | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    getAuthor<{ cdnUrl: string; author: { id: string; name: string }; packs: ShopPack[] }>(id)
+    getAuthor<{ author: { id: string; name: string }; packs: ShopPack[] }>(id)
       .then(setData)
       .catch((e) => setError(e instanceof ApiError ? e.message : "作者を読めませんでした。"));
   }, [id]);
@@ -707,7 +751,7 @@ function AuthorPage({ id, stored, onOpen }: { id: string; stored: Stored; onOpen
         ) : (
           <div className="shop-grid">
             {data.packs.map((pack, i) => (
-              <PackCard key={pack.id} pack={pack} cdnUrl={data.cdnUrl} state={stored[pack.id]} index={i} onOpen={onOpen} />
+              <PackCard key={pack.id} pack={pack} state={stored[pack.id]} index={i} onOpen={onOpen} />
             ))}
           </div>
         )}

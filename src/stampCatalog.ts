@@ -3,7 +3,7 @@
 // ・開くたびにサーバーへ行かない。端末に覚えたものを先に出す。
 // ・覚えたものが6時間より古いときだけ、表示したあとで裏で取り直す（次に開いたとき新しくなる）。
 // ・購入・評価・出品のあとは forgetCatalog() で消し、次に開いたとき新しく取る。
-// ・見本の画像は、版（version）ごとに1回だけ CDN から取って端末に保存する。
+// ・見本の画像は、版（version）ごとに1回だけサーバーから取って端末に保存する。
 import { api } from "./api";
 import { idbDelete, idbGet, idbKeys, idbPut } from "./idb";
 
@@ -53,18 +53,15 @@ export async function forgetCatalog(): Promise<void> {
 // 見本の画像（暗号化しない・公開）。版ごとに1回だけ取り、以後は端末から出す
 const previewUrls = new Map<string, string>();
 
-export async function previewUrl(packId: string, version: number, itemId: string, cdnUrl: string): Promise<string> {
+export async function previewUrl(packId: string, version: number, itemId: string): Promise<string> {
   const key = `${packId}/${version}/${itemId}`;
   const shown = previewUrls.get(key);
   if (shown) return shown;
   const storedKey = `${PREVIEW_PREFIX}${key}`;
   let blob = await idbGet<Blob>("kv", storedKey);
   if (!blob) {
-    // CDN が設定されていればそこから。なければ、このサーバーが中継する（CDN の設定に頼らず見本を出す）
-    const direct = cdnUrl
-      ? `${cdnUrl}/v1/packs/${packId}/v/${version}/preview/${itemId}`
-      : `/api/stamp-market/preview/${packId}/${version}/${itemId}`;
-    const res = await fetch(direct, { credentials: cdnUrl ? "omit" : "same-origin" });
+    // 見本はこのサーバーが中継する（暗号化しない小さい画像）
+    const res = await fetch(`/api/stamp-market/preview/${packId}/${version}/${itemId}`, { credentials: "same-origin" });
     if (res.status === 404) throw new Error("この画像には見本がありません。");
     if (!res.ok) throw new Error("見本を取得できませんでした。");
     blob = await res.blob();

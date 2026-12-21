@@ -40,18 +40,18 @@ openssl rand -hex 32    | npx wrangler secret put INTERNAL_TOKEN   # ソラチ�
 npm run deploy
 ```
 
-- `ALLOWED_ORIGIN`（wrangler.toml）にソラチャットの URL を入れる。
+- `ALLOWED_ORIGIN`（wrangler.toml）にソラチャットの URL を入れる。（ソラチャットのサーバーからしか呼ばれないので、この値は使われない場合もあります）
 - **`MASTER_KEY` は一度決めたら変えない**（変えると、保存済みの鍵が開けなくなる）。失くすと、全パックが使えなくなる。バックアップを取ること。
 
-### 2. CDN
+### 2. CDN（使わない）
 
-Workers の前に、独自ドメイン（例: `stamps.example.com`）を Cloudflare で向ける。`STAMP_MARKET_CDN_URL` にそのURLを入れる。
+画像はすべてソラチャットのサーバーが Workers から中継します。CDN の設定は不要です。
 
 ### 3. ソラチャット
 
 1. Supabase で `supabase/14_stamp_market.sql` を実行する。
-2. `.env` に `STAMP_MARKET_WORKER_URL`、`STAMP_MARKET_INTERNAL_TOKEN`、`STAMP_MARKET_CDN_URL` を入れる。
-3. 必要なら `SENNIN_POINTS_URL` と `STAMP_SELLER_PERCENT` を決める。
+2. `.env` に `STAMP_MARKET_WORKER_URL` と `STAMP_MARKET_INTERNAL_TOKEN` を入れる。
+3. 必要なら `STAMP_SELLER_PERCENT` を決める。
 
 ## 仙人アカウント側に必要なポイントの窓口（要確認）
 

@@ -58,9 +58,9 @@ function keyOf(packId: string, keyB64: string): Promise<CryptoKey> {
   });
 }
 
-// 暗号文の画像を、CDN から取って並べる（鍵は含まない。CDN には暗号化された画像だけがある）
-async function fetchItems(id: string, version: number, cdnUrl: string): Promise<StoredItem[]> {
-  const res = await fetch(`${cdnUrl}/v1/packs/${id}/v/${version}/bundle`, { credentials: "omit" });
+// 暗号文の画像を、このサーバーから取って並べる（鍵は含まない。暗号化された画像だけが届く）
+async function fetchItems(id: string, version: number): Promise<StoredItem[]> {
+  const res = await fetch(`/api/stamp-market/packs/${id}/v/${version}/bundle`, { credentials: "same-origin" });
   if (!res.ok) throw new Error("スタンプの画像を取得できませんでした。");
   const bundle = (await res.json()) as { items: { id: string; name: string; mime: string; iv: string; data: string }[] };
   return bundle.items.map((item) => {
@@ -72,10 +72,10 @@ async function fetchItems(id: string, version: number, cdnUrl: string): Promise<
 
 // 購入前に、暗号文の画像だけを端末に保存しておく（鍵はもらわない。使うには購入して鍵をもらう）
 // 同じ版をもう持っていれば、何もしない（サーバーにも行かない）
-export async function prefetchPack(id: string, name: string, version: number, cdnUrl: string): Promise<void> {
+export async function prefetchPack(id: string, name: string, version: number): Promise<void> {
   const current = await readPack(id);
   if (current?.items && current.version === version) return;
-  const items = await fetchItems(id, version, cdnUrl);
+  const items = await fetchItems(id, version);
   await writePack({
     id,
     name,
@@ -92,9 +92,9 @@ export function downloadPack(id: string): Promise<StoredPack> {
   if (running) return running;
   const task = (async () => {
     // 鍵：購入した人、または送られた人だけ。サーバーが確かめる（これが購入後にサーバーへ行く唯一の場面）
-    const grant = await api<{ id: string; name: string; version: number; key: string; cdnUrl: string }>(`/api/stamp-market/packs/${id}/key`);
+    const grant = await api<{ id: string; name: string; version: number; key: string }>(`/api/stamp-market/packs/${id}/key`);
     const current = await readPack(id);
-    const items = current?.items && current.version === grant.version ? current.items : await fetchItems(id, grant.version, grant.cdnUrl);
+    const items = current?.items && current.version === grant.version ? current.items : await fetchItems(id, grant.version);
     // 鍵が合っているかを、1枚目で確かめてから保存する
     const first = items[0];
     if (!first) throw new Error("スタンプが空でした。");

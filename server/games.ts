@@ -14,6 +14,7 @@ import { deadlineOf, GAME_CONFIG, GameError, reduce, viewOf, type GameAction, ty
 import { generateQuizQuestions } from "./quizgen.js";
 import { QUIZ_ROUNDS } from "./gameLogic.js";
 import { sb } from "./supabase.js";
+import { recordChristmasTap } from "./christmas.js";
 
 type GameRow = {
   message_id: string;
@@ -241,10 +242,16 @@ function scheduleTick(messageId: string, deadline: number | null) {
 
 // 新しい状態を反映する（メモリ → 保存を予約 → 制限時間を入れ直す）
 function applyResult(g: Live, next: Reduced) {
+  const justFinished = g.status !== "finished" && next.status === "finished";
   g.state = next.stored;
   g.status = next.status;
   markDirty(g);
   scheduleTick(g.messageId, deadlineOf(g.state.play));
+  // クリスマスルームの連打バトルは、終わったときの回数を得点にする（一度だけ）
+  const play = g.state.play;
+  if (justFinished && g.kind === "tap" && play && play.kind === "tap") {
+    void recordChristmasTap(g.conversationId, g.messageId, play.counts).catch((error) => console.error("[christmas]", error));
+  }
 }
 
 // 会員全員へ、それぞれに見せてよい形のゲームを送る（メモリの状態から。DBは読まない）
