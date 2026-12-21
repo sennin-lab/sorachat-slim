@@ -5,7 +5,8 @@ import "./shop.css";
 import { ApiError, api, post } from "./api";
 import { Icon } from "./Icon";
 import { toStampImage, toStampPreview, type StampImageData } from "./stampImage";
-import { downloadPack, markPurchased, packItemUrl, allStoredPacks } from "./stampPacks";
+import { downloadPack, markPurchased, packItemUrl, allStoredPacks, prefetchPack } from "./stampPacks";
+import { forgetCatalog, getAuthor, getList, getPack, getReviews, previewUrl } from "./stampCatalog";
 
 type Rating = { average: number; count: number };
 type ShopPack = {
@@ -24,7 +25,8 @@ type Detail = ShopPack & { sellerId: string; sellerName: string; myReview: { rat
 type Review = { name: string; rating: number; comment: string; createdAt: string };
 type Route = { name: "list" } | { name: "detail"; id: string } | { name: "author"; id: string } | { name: "upload" } | { name: "points" };
 // 端末の状態：ready＝購入済みで保存済み／pending＝購入済みで未保存／received＝送られてきて保存済み（未購入）
-type StoredState = "ready" | "pending" | "received";
+// prefetched＝購入前に暗号文だけ端末に保存した（鍵はまだ）
+type StoredState = "ready" | "pending" | "received" | "prefetched";
 type Stored = Record<string, StoredState>;
 
 const titleOf = (route: Route) =>
@@ -78,6 +80,7 @@ export function StampMarketSheet({ senninLinked, onClose }: { senninLinked: bool
           <UploadPage
             senninLinked={senninLinked}
             onPublished={(id, name) => {
+              void forgetCatalog();
               notify(`「${name}」を出品しました。`);
               setStack((s) => [...s.slice(0, -1), { name: "detail", id }]);
             }}
@@ -107,6 +110,7 @@ function useStored() {
       const saved = Boolean(p.items && p.keyB64);
       if (p.purchased) next[p.id] = saved ? "ready" : "pending";
       else if (saved) next[p.id] = "received";
+      else if (p.items) next[p.id] = "prefetched";
     }
     setStored(next);
   }, []);
@@ -129,33 +133,19 @@ function Stars({ value }: { value: number }) {
   );
 }
 
-// 見本（誰でも見られる）と、購入後の本物（端末で復号）を出し分ける
+// 見本（誰でも見られる・端末に保存）と、購入後の本物（端末で復号）を出し分ける
 function ItemThumb({ pack, itemId, cdnUrl, full }: { pack: ShopPack; itemId: string; cdnUrl: string; full: boolean }) {
   const [src, setSrc] = useState<string | null>(null);
-  const [broken, setBroken] = useState(false);
   useEffect(() => {
-    if (!full) return;
     let alive = true;
-    void packItemUrl(pack.id, itemId)
-      .then((url) => alive && setSrc(url))
-      .catch(() => alive && setSrc(null));
+    const load = full ? packItemUrl(pack.id, itemId) : previewUrl(pack.id, pack.version, itemId, cdnUrl);
+    void load.then((url) => alive && setSrc(url)).catch(() => alive && setSrc(null));
     return () => {
       alive = false;
     };
-  }, [pack.id, itemId, full]);
+  }, [pack.id, pack.version, itemId, full, cdnUrl]);
 
-  if (full && src) return <img className="shop-thumb" src={src} alt="" />;
-  if (!full && cdnUrl && !broken) {
-    return (
-      <img
-        className="shop-thumb"
-        src={`${cdnUrl}/v1/packs/${pack.id}/v/${pack.version}/preview/${itemId}`}
-        alt=""
-        loading="lazy"
-        onError={() => setBroken(true)}
-      />
-    );
-  }
+  if (src) return <img className="shop-thumb" src={src} alt="" />;
   return (
     <span className="shop-thumb-empty" aria-hidden="true">
       <Icon name="store" size={32} />
@@ -167,7 +157,7 @@ function PackCard({ pack, cdnUrl, state, index, onOpen }: { pack: ShopPack; cdnU
   return (
     <button type="button" className="shop-card shop-rise" style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }} onClick={() => onOpen(pack.id)}>
       <span className="shop-card-media">
-        <ItemThumb pack={pack} itemId={pack.items[0]?.id ?? ""} cdnUrl={cdnUrl} full={pack.owned && state === "ready"} />
+        <ItemThumb pack={pack} itemId={pack.items[0]?.id ?? ""} cdnUrl={cdnUrl} full={state === "ready"} />
       </span>
       <span className="shop-card-body">
         <span className="shop-card-name">{pack.name}</span>
@@ -215,7 +205,7 @@ function ListPage({ stored, onOpen }: { stored: Stored; onOpen: (id: string) => 
   const [sort, setSort] = useState<SortKey>("new");
 
   useEffect(() => {
-    api<{ cdnUrl: string; packs: ShopPack[] }>("/api/stamp-market/packs")
+    getList<{ cdnUrl: string; packs: ShopPack[] }>()
       .then(setData)
       .catch((e) => setError(e instanceof ApiError ? e.message : "一覧を読めませんでした。"));
   }, []);
@@ -313,7 +303,7 @@ function DetailPage({
   onChanged: () => Promise<void>;
   onNotice: (text: string) => void;
 }) {
-  const [pack, setPack] = useState<Detail | null>(null);
+  const [raw, setRaw] = useState<Detail | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -321,12 +311,30 @@ function DetailPage({
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    api<Detail>(`/api/stamp-market/packs/${id}`)
-      .then(setPack)
+    getPack<Detail>(id)
+      .then(setRaw)
       .catch((e) => setError(e instanceof ApiError ? e.message : "商品を読めませんでした。"));
   }, [id, reload]);
 
   const state = stored[id];
+  // 購入した記録は端末にもあるので、サーバーの答えが古くても「購入済み」として扱う
+  const pack = raw && { ...raw, owned: raw.owned || state === "ready" || state === "pending" };
+
+  // 購入前に、暗号文だけを端末に保存する（使うには購入が必要）
+  const save = async () => {
+    if (!pack) return;
+    setBusy(true);
+    setError("");
+    try {
+      await prefetchPack(pack.id, pack.name, pack.version, pack.cdnUrl);
+      await onChanged();
+      onNotice(`「${pack.name}」を端末に保存しました。購入すると使えます。`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "保存できませんでした。");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const buy = async () => {
     if (!pack) return;
@@ -339,7 +347,6 @@ function DetailPage({
       await onChanged();
       setConfirm(false);
       onNotice(`「${pack.name}」を手に入れました。スタンプの一覧から使えます。`);
-      setReload((n) => n + 1);
     } catch (e) {
       setConfirm(false);
       if (e instanceof ApiError && (e.code === "not_linked" || e.code === "relink")) setLinkNeeded(e.message);
@@ -373,7 +380,7 @@ function DetailPage({
     <>
       <section className="shop-hero shop-rise">
         <div className="shop-hero-media">
-          <ItemThumb pack={pack} itemId={pack.items[0]?.id ?? ""} cdnUrl={pack.cdnUrl} full={pack.owned && state === "ready"} />
+          <ItemThumb pack={pack} itemId={pack.items[0]?.id ?? ""} cdnUrl={pack.cdnUrl} full={state === "ready"} />
         </div>
         <h2 className="shop-headline">{pack.name}</h2>
         <button type="button" className="shop-author-link" onClick={() => onOpenAuthor(pack.sellerId)}>
@@ -405,6 +412,14 @@ function DetailPage({
         ) : (
           <div className="shop-buy-actions">
             {state === "received" && <span className="shop-pill warn">受け取ったスタンプ：購入すると使えます</span>}
+            {state === "prefetched" ? (
+              <span className="shop-pill ok">端末に保存済み（購入すると使えます）</span>
+            ) : (
+              <button type="button" className="shop-btn text" disabled={busy} onClick={() => void save()}>
+                <Icon name="download" size={18} />
+                {busy ? "保存中…" : "先に保存"}
+              </button>
+            )}
             <button type="button" className="shop-btn filled" disabled={!senninLinked || busy} onClick={() => setConfirm(true)}>
               {pack.price > 0 ? "購入する" : "入手する"}
             </button>
@@ -424,7 +439,7 @@ function DetailPage({
           {pack.items.map((item) => (
             <div key={item.id} className="shop-stamp-tile">
               <span className="media">
-                <ItemThumb pack={pack} itemId={item.id} cdnUrl={pack.cdnUrl} full={pack.owned && state === "ready"} />
+                <ItemThumb pack={pack} itemId={item.id} cdnUrl={pack.cdnUrl} full={state === "ready"} />
               </span>
               <small>{item.name}</small>
             </div>
@@ -493,7 +508,7 @@ function ReviewSection({ pack, onPosted, onNotice }: { pack: Detail; onPosted: (
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api<{ reviews: Review[] }>(`/api/stamp-market/packs/${pack.id}/reviews`)
+    getReviews<{ reviews: Review[] }>(pack.id)
       .then((d) => setReviews(d.reviews))
       .catch(() => setReviews([]));
   }, [pack.id, pack.myReview]);
@@ -506,6 +521,7 @@ function ReviewSection({ pack, onPosted, onNotice }: { pack: Detail; onPosted: (
     setError("");
     try {
       await api(`/api/stamp-market/packs/${pack.id}/reviews`, post({ rating, comment: comment.trim() }));
+      await forgetCatalog();
       onNotice("評価を投稿しました。");
       onPosted();
     } catch (e) {
@@ -568,7 +584,7 @@ function AuthorPage({ id, stored, onOpen }: { id: string; stored: Stored; onOpen
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api<{ cdnUrl: string; author: { id: string; name: string }; packs: ShopPack[] }>(`/api/stamp-market/authors/${id}`)
+    getAuthor<{ cdnUrl: string; author: { id: string; name: string }; packs: ShopPack[] }>(id)
       .then(setData)
       .catch((e) => setError(e instanceof ApiError ? e.message : "作者を読めませんでした。"));
   }, [id]);
