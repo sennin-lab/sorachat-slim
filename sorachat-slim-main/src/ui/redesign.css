@@ -1,0 +1,194 @@
+/* ===== 全面リデザイン（参考画像：黒い背景、丸いカード、灰色の選択、青い主ボタン） =====
+   色は下の変数だけで決める。青は「主ボタン」と「送信した吹き出し」だけに使い、
+   選んでいる項目などの区別は灰色にする。 */
+
+:root[data-theme="dark"] {
+  --bg: #000000;
+  --bg-soft: #0b0c0e;
+  --bg-page: #000000;
+  --panel: #000000;
+  --raised: #16181c;
+  --line: #2f3336;
+  --text: #e7e9ea;
+  --muted: #71767b;
+  --accent: #1d9bf0;
+  --accent-ink: #1d9bf0;
+  --accent-text: #ffffff;
+  --mine: #1d9bf0;
+  --mine-text: #ffffff;
+  --bubble-in: #202327;
+  --bubble-in-text: #e7e9ea;
+  --chat-bg: #000000;
+  --danger: #f4212e;
+  --badge: #1d9bf0;
+  --bg-surface: #16181c;
+  --bg-elevated: #202327;
+  --bg-surface-hover: #1d1f23;
+  --border-subtle: #2f3336;
+  --border-strong: #3e4347;
+  --text-primary: #e7e9ea;
+  --text-secondary: #a0a6ab;
+  --text-muted: #71767b;
+  --accent-soft: rgba(29, 155, 240, 0.14);
+  --radius-md: 24px;
+  --radius-sm: 16px;
+  --shadow: 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.6);
+  --rd-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --rd-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---- 下のメニュー：細いバー、選んでいる項目は灰色 ---- */
+.tabbar {
+  margin: 0 18px calc(10px + env(safe-area-inset-bottom));
+  padding: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: #16181c;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  gap: 2px;
+}
+.tabbar::before {
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px - 4px) / 3);
+  background: #343940;
+  box-shadow: none;
+  transition: transform 0.5s var(--rd-spring);
+}
+.tabbar[data-idx="1"]::before { transform: translateX(calc(100% + 2px)); }
+.tabbar[data-idx="2"]::before { transform: translateX(calc(200% + 4px)); }
+.tab-btn {
+  padding: 2px 0 3px;
+  gap: 1px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #71767b;
+}
+.tab-btn.on { color: #e7e9ea; }
+.tab-icon { width: 40px; height: 24px; }
+.tab-icon svg { width: 20px; height: 20px; }
+.tab-btn.on .tab-icon svg { fill: #e7e9ea; fill-opacity: 0.12; }
+.tab-badge { background: #1d9bf0; box-shadow: 0 0 0 2px #16181c; }
+
+/* ---- ボタン：参考画像の大きな青い丸ボタン、枠だけのボタン ---- */
+.btn-primary,
+.btn-secondary,
+.auth-cta {
+  min-height: 56px;
+  padding: 16px 24px;
+  border-radius: 999px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.btn-primary,
+.btn-primary:disabled {
+  background: #1d9bf0;
+  color: #ffffff;
+  box-shadow: none;
+}
+.btn-primary:not(:disabled) { box-shadow: 0 10px 24px rgba(29, 155, 240, 0.22); }
+.btn-secondary {
+  background: transparent;
+  color: #e7e9ea;
+  border: 1px solid #536471;
+}
+.btn-secondary:not(:disabled):hover { background: rgba(231, 233, 234, 0.06); }
+
+/* ---- ログイン画面（参考画像1：中央にロゴ、下に大きな青いボタン） ---- */
+.auth-v2 .auth-backdrop { display: none; }
+.auth-hero { padding-top: 12vh; }
+.auth-title { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; }
+.auth-tagline { color: #71767b; }
+.auth-sennin {
+  border-radius: 999px;
+  background: #1d9bf0;
+  color: #ffffff;
+  border: 0;
+  padding: 16px 22px;
+  box-shadow: 0 10px 26px rgba(29, 155, 240, 0.25);
+  transition: transform 0.4s var(--rd-spring), box-shadow 0.3s ease;
+}
+.auth-sennin:active { transform: scale(0.97); }
+.auth-sennin-icon { background: rgba(255, 255, 255, 0.18); }
+.auth-sennin small { color: rgba(255, 255, 255, 0.8); }
+
+/* ---- 初回の動き：シンプルに（ロゴがふわっと出て、すぐ紹介へ） ---- */
+.intro-orb, .intro-particles { display: none; }
+.intro-logo { animation: rd-fade-up 0.7s var(--rd-smooth) both; }
+.intro-logo-bubble { animation: none; fill: #1d9bf0; }
+.intro-logo circle { animation: none; }
+.intro-welcome-title { animation: rd-fade-up 0.7s 0.2s var(--rd-smooth) both; }
+.intro-welcome-name { color: #e7e9ea; }
+.intro-welcome-sub { animation: rd-fade-up 0.7s 0.35s var(--rd-smooth) both; }
+.intro-tap { animation: rd-fade-up 0.7s 0.6s var(--rd-smooth) both; color: #71767b; }
+@keyframes rd-fade-up {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---- チャット上部：丸いボタン（参考画像3） ---- */
+.chat-head { padding: 10px 12px; background: #000; border-bottom: 0; }
+.chat-head .icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #3e4347;
+  background: #0b0c0e;
+  color: #e7e9ea;
+  transition: transform 0.35s var(--rd-spring), background-color 0.2s ease;
+}
+.chat-head .icon-btn:not(:disabled):active { transform: scale(0.88); background: #1d1f23; }
+
+/* ---- 送信した吹き出し（参考：青は送信側だけ） ---- */
+.row.mine .bubble { background: #1d9bf0; color: #ffffff; }
+.row.mine .bubble time { color: rgba(255, 255, 255, 0.75); }
+
+/* ---- 入力欄：丸い入力欄と、丸い「＋」（参考画像3） ---- */
+.composer { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); gap: 10px; background: #000; }
+.composer-field { border-radius: 999px; background: #16181c; border: 0; }
+.composer-field:focus-within { box-shadow: 0 0 0 1px #3e4347; }
+.composer-icon.plus {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #3e4347;
+  color: #e7e9ea;
+  background: #0b0c0e;
+}
+
+/* ---- 通話のカード（参考画像3：大きな丸いカード、灰色の文字） ---- */
+.call-card {
+  border-radius: 28px;
+  background: #16181c;
+  border: 0;
+  box-shadow: none;
+  transition: transform 0.4s var(--rd-spring);
+}
+.call-card:active { transform: scale(0.985); }
+.call-card-head { gap: 6px; }
+.call-card-icon { background: #202327; color: #e7e9ea; }
+.call-card.is-ended .call-card-icon,
+.call-card.is-ended .call-card-text { color: #536471; }
+
+/* ---- トーク一覧：黒い背景、押すと灰色の面が出る ---- */
+.tab-head { padding: 16px 18px 8px; }
+.tab-title { font-size: 28px; font-weight: 800; }
+.search-field { background: #16181c; }
+.convs, .tab-panel { background: #000; }
+.conv:active, .conv.active, .conv:hover { background: #16181c; }
+.conv.unread .conv-top time { color: #1d9bf0; }
+
+/* ---- 画面が入るとき：ふわっと上がる（タブを切り替えたとき） ---- */
+.tab-panel { animation: rd-fade-up 0.45s var(--rd-smooth) both; }
+.conv-li { animation-name: rd-fade-up; animation-duration: 0.5s; animation-timing-function: var(--rd-smooth); }
+.call-card, .row.enter { animation-timing-function: var(--rd-smooth); }
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-logo, .intro-welcome-title, .intro-welcome-sub, .intro-tap, .tab-panel, .conv-li,
+  .tabbar::before, .auth-sennin, .call-card, .btn-primary, .composer-icon, .chat-head .icon-btn {
+    animation: none !important;
+    transition: none !important;
+  }
+}

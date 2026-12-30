@@ -1,0 +1,213 @@
+/* ===== グラス（すりガラス）と PC 向けの強化 =====
+   ぼかし・半透明の面・うっすらした光の縁で、奥行きを出す。動きは操作への反応だけ。 */
+
+:root[data-theme="dark"] {
+  --glass-fill: rgba(22, 24, 28, 0.56);
+  --glass-fill-strong: rgba(22, 24, 28, 0.78);
+  --glass-edge: rgba(255, 255, 255, 0.09);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --glass-blur: blur(26px) saturate(170%);
+  --glow-blue: rgba(29, 155, 240, 0.35);
+  --rd-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --rd-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---- 背景：黒に、ゆっくり動くぼんやりした光 ---- */
+body.app-root { background: #000; }
+.app {
+  position: relative;
+  background: transparent;
+  isolation: isolate;
+}
+.app::before,
+.app::after {
+  content: "";
+  position: fixed;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+  filter: blur(80px);
+  opacity: 0.55;
+}
+.app::before {
+  background:
+    radial-gradient(40% 35% at 18% 22%, rgba(29, 155, 240, 0.28), transparent 70%),
+    radial-gradient(35% 30% at 85% 78%, rgba(120, 90, 255, 0.18), transparent 70%);
+  animation: rd-aurora 22s ease-in-out infinite alternate;
+}
+.app::after {
+  background: radial-gradient(30% 28% at 60% 10%, rgba(0, 200, 180, 0.10), transparent 70%);
+  animation: rd-aurora 30s ease-in-out infinite alternate-reverse;
+}
+@keyframes rd-aurora {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(4%, -3%, 0) scale(1.08); }
+}
+
+/* ---- すりガラスの面（共通） ---- */
+.sidebar,
+.chat-head,
+.composer,
+.tabbar,
+.sheet,
+.search-field,
+.composer-field,
+.call-card {
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+.chat-head,
+.composer {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shine), 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.chat-head { position: relative; z-index: 2; }
+.composer { border-radius: 26px; margin: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
+.composer-field {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: var(--glass-shine);
+}
+.composer-field:focus-within {
+  box-shadow: 0 0 0 1px rgba(29, 155, 240, 0.55), 0 0 22px var(--glow-blue);
+}
+.tabbar {
+  background: var(--glass-fill-strong);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shine), 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+.search-field {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  transition: background-color 0.3s ease, box-shadow 0.35s ease, transform 0.45s var(--rd-spring);
+}
+.search-field:focus-within {
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 0 0 1px rgba(29, 155, 240, 0.5), 0 0 24px var(--glow-blue);
+}
+.call-card {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shine);
+}
+
+/* ---- 吹き出し：受信はガラス、送信は光沢のある青 ---- */
+.row:not(.mine) .bubble {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: var(--glass-shine), 0 4px 14px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(14px);
+}
+.row.mine .bubble {
+  background: linear-gradient(180deg, #2aa6fb 0%, #1b8ee0 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 22px rgba(29, 155, 240, 0.28);
+  border: 0;
+}
+.row.enter .bubble,
+.row.enter.mine .bubble {
+  animation: rd-bubble-pop 0.5s var(--rd-spring) both;
+}
+@keyframes rd-bubble-pop {
+  0% { opacity: 0; transform: translateY(10px) scale(0.9); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* ---- ボタン：押すと光が走る ---- */
+.btn-primary:not(:disabled) {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #2aa6fb, #1b8ee0);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 12px 28px rgba(29, 155, 240, 0.3);
+}
+.btn-primary:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: skewX(-18deg);
+  transition: left 0.7s var(--rd-smooth);
+  pointer-events: none;
+}
+.btn-primary:not(:disabled):hover::after { left: 130%; }
+.btn-secondary:not(:disabled) { backdrop-filter: blur(10px); background: rgba(255, 255, 255, 0.03); }
+
+/* ---- 一覧の項目：ホバーでガラスの面が出て、少し右へ動く ---- */
+.conv {
+  width: auto;
+  box-sizing: border-box;
+  margin: 2px 6px;
+  border-radius: 18px;
+  padding: 10px 12px;
+  transition: background-color 0.3s ease, transform 0.45s var(--rd-spring), box-shadow 0.3s ease;
+}
+.conv:hover { background: rgba(255, 255, 255, 0.06); transform: translateX(2px); }
+.conv.active {
+  background: rgba(29, 155, 240, 0.14);
+  box-shadow: inset 3px 0 0 #1d9bf0, inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.conv:active { transform: scale(0.98); }
+.convs { background: transparent; padding: 4px 0 12px; }
+.conv-li { animation-name: rd-rise; animation-duration: 0.55s; animation-timing-function: var(--rd-smooth); }
+@keyframes rd-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---- 下のメニュー（ガラス） ---- */
+.tab-btn { transition: color 0.3s ease, transform 0.4s var(--rd-spring); }
+.tab-btn:hover:not(.on) { color: #cfd3d6; }
+.tab-btn:not(.on):active { transform: scale(0.9); }
+.tabbar::before { background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+
+/* ---- シート（開いたときに、ガラスが浮き上がる） ---- */
+.sheet {
+  background: var(--glass-fill-strong);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shine), 0 30px 80px rgba(0, 0, 0, 0.6);
+  border-radius: 28px;
+}
+
+/* ===== PC（幅 760px 以上）：左に一覧、右にチャットを浮かせて見せる ===== */
+@media (min-width: 760px) {
+  .app {
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+  }
+  .sidebar {
+    background: var(--glass-fill);
+    border: 1px solid var(--glass-edge);
+    border-radius: 28px;
+    box-shadow: var(--glass-shine), 0 24px 60px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+  }
+  .chat-pane {
+    background: rgba(8, 9, 11, 0.55);
+    border: 1px solid var(--glass-edge);
+    border-radius: 28px;
+    box-shadow: var(--glass-shine), 0 24px 60px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+    backdrop-filter: blur(20px);
+  }
+  .tab-head { padding: 22px 22px 10px; }
+  .tab-title { font-size: 30px; }
+  .search-bar { padding: 4px 16px 12px; }
+  .tabbar {
+    margin: 10px 14px 14px;
+    border-radius: 999px;
+  }
+  .chat-head { margin: 10px 10px 0; border-radius: 22px; padding: 12px 14px; }
+  .composer { margin: 0 14px 14px; }
+  .row { margin-top: 0; }
+  .row .bubble { max-width: min(560px, 62%); }
+  .sheet { border-radius: 30px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app::before, .app::after, .conv-li, .row.enter .bubble, .row.enter.mine .bubble,
+  .btn-primary::after, .conv, .search-field { animation: none !important; transition: none !important; }
+}
