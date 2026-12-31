@@ -47,7 +47,7 @@ function Field({ label, invalid, trailing, children }: { label: string; invalid?
   );
 }
 
-export function AuthScreen({ initialError, onShowIntro }: { initialError: string | null; onShowIntro: () => void }) {
+export function AuthScreen({ initialError }: { initialError: string | null }) {
   const [mode, setMode] = useState<Mode>("start");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -159,9 +159,6 @@ export function AuthScreen({ initialError, onShowIntro }: { initialError: string
           </button>
           <button className="btn-secondary m3-cta" onClick={() => setMode("register")}>
             新規登録
-          </button>
-          <button type="button" className="btn-text m3-intro" onClick={onShowIntro}>
-            機能紹介を見る
           </button>
         </main>
       </div>

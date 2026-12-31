@@ -36,12 +36,14 @@ export function NotifyPrompt({ onEnabled, onLater }: { onEnabled: (me: Me) => vo
         <h2>通知をオンにしますか？</h2>
         <p>新着メッセージが届いたときに、すぐお知らせします。あとからいつでも「設定」で変更できます。</p>
         {message && <p className="notice error center">{message}</p>}
-        <button className="btn-primary wide" onClick={() => void turnOn()} disabled={busy}>
-          通知をオンにする
-        </button>
-        <button className="btn-text" onClick={onLater} disabled={busy}>
-          あとで
-        </button>
+        <div className="notify-actions">
+          <button className="btn-text" onClick={onLater} disabled={busy}>
+            あとで
+          </button>
+          <button className="btn-primary" onClick={() => void turnOn()} disabled={busy}>
+            オンにする
+          </button>
+        </div>
       </div>
     </div>
   );

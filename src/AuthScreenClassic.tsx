@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, api, post } from "./api";
 import { Icon } from "./Icon";
-import { RobotFace } from "./robot";
 import { SENNIN_LOGIN_URL } from "./senninLink";
 import { ManualIpModal } from "./ManualIpModal";
 
@@ -10,20 +9,6 @@ type Mode = "start" | "register" | "login";
 // サーバーと同じ条件（ユーザー名は前後の空白を消して小文字にしてから判定する）
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 const PASSWORD_MIN = 8;
-
-// 吹き出しのロゴ（トークの形をモチーフにしたもの）
-function Logo({ size = 72 }: { size?: number }) {
-  return (
-    <div className="auth-logo" style={{ width: size, height: size }} aria-hidden="true">
-      <svg viewBox="0 0 64 64" width={size * 0.62} height={size * 0.62}>
-        <path d="M32 8C17.6 8 6 17.4 6 29c0 6.4 3.4 12.1 8.8 16L12 56l12.2-7.4c2.6.6 5.3.9 7.8.9 14.4 0 26-9.4 26-21S46.4 8 32 8z" />
-        <circle cx="20" cy="29" r="3.6" />
-        <circle cx="32" cy="29" r="3.6" />
-        <circle cx="44" cy="29" r="3.6" />
-      </svg>
-    </div>
-  );
-}
 
 // 入力欄の左に出す小さなアイコン（ユーザー・鍵）と、パスワードの表示切り替え
 const UserGlyph = () => (
@@ -47,23 +32,28 @@ const EyeGlyph = ({ open }: { open: boolean }) => (
 );
 
 function Field({
+  label,
   icon,
   children,
   invalid
 }: {
+  label: string;
   icon: ReactNode;
   children: ReactNode;
   invalid?: boolean;
 }) {
   return (
-    <label className={`auth-field${invalid ? " invalid" : ""}`}>
-      <span className="auth-field-icon">{icon}</span>
-      {children}
+    <label className="auth-labeled">
+      <span className="auth-label">{label}</span>
+      <span className={`auth-field${invalid ? " invalid" : ""}`}>
+        <span className="auth-field-icon">{icon}</span>
+        {children}
+      </span>
     </label>
   );
 }
 
-export function AuthScreenClassic({ initialError, onShowIntro }: { initialError: string | null; onShowIntro: () => void }) {
+export function AuthScreenClassic({ initialError }: { initialError: string | null }) {
   const [mode, setMode] = useState<Mode>("start");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -153,41 +143,23 @@ export function AuthScreenClassic({ initialError, onShowIntro }: { initialError:
 
   if (mode === "start") {
     return (
-      <div className="auth auth-v2">
-        <div className="auth-backdrop" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </div>
+      <div className="auth welcome">
+        <h1 className="welcome-title">
+          <span className="welcome-hello">ようこそ</span>
+          <span className="welcome-name" aria-label="SoraChatへ">
+            {Array.from("SoraChatへ").map((c, i) => (
+              <span key={i} aria-hidden="true" style={{ animationDelay: `${0.65 + i * 0.045}s` }}>
+                {c}
+              </span>
+            ))}
+          </span>
+        </h1>
 
-        <div className="auth-hero">
-          <Logo />
-          <h1 className="auth-title">SoraChat</h1>
-          <p className="auth-tagline">話したい人と、つながる場所</p>
-        </div>
-
-        <div className="auth-panel">
+        <div className="welcome-actions">
           {error && (
             <p className="notice error center auth-error" key={errorKey}>
               {error}
             </p>
-          )}
-          {senninOn && (
-          <a className="auth-sennin" href="/api/auth/sennin/login">
-            <span className="auth-sennin-icon">
-              <RobotFace />
-            </span>
-            <span className="auth-sennin-text">
-              <strong>仙人アカウントで続ける</strong>
-              <small>かんたんにはじめられます</small>
-            </span>
-            <Icon name="chevron" size={20} />
-          </a>
-          )}
-          {senninOn && (
-            <div className="divider">
-              <span>または</span>
-            </div>
           )}
           <button className="btn-primary wide auth-cta" onClick={() => setMode("login")}>
             ログイン
@@ -195,39 +167,29 @@ export function AuthScreenClassic({ initialError, onShowIntro }: { initialError:
           <button className="btn-secondary wide auth-cta" onClick={() => setMode("register")}>
             新規登録
           </button>
+          {senninOn && (
+            <a className="btn-text welcome-sennin" href={SENNIN_LOGIN_URL}>
+              仙人アカウントで続ける
+            </a>
+          )}
         </div>
-
-        <button type="button" className="btn-text auth-intro-link" onClick={onShowIntro}>
-          機能紹介を見る
-        </button>
       </div>
     );
   }
 
   return (
     <div className="auth auth-v2 auth-form-screen">
-      <div className="auth-backdrop" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
-
       <form className="auth-panel auth-form" key={mode} onSubmit={submit} noValidate>
         <button type="button" className="auth-back" onClick={() => setMode("start")} aria-label="戻る">
           <Icon name="back" size={22} />
         </button>
 
         <div className="auth-hero compact">
-          <Logo size={56} />
           <h1 className="auth-form-title">{isRegister ? "新規登録" : "ログイン"}</h1>
-          <p className="auth-tagline">{isRegister ? "アカウントを作って、トークをはじめましょう" : "ユーザー名とパスワードを入力してください"}</p>
         </div>
 
         {senninOn && (
           <a className="auth-sennin" href={SENNIN_LOGIN_URL}>
-            <span className="auth-sennin-icon">
-              <RobotFace />
-            </span>
             <span className="auth-sennin-text">
               <strong>SenninAccountでログイン</strong>
               <small>仙人アカウントでかんたんにはじめられます</small>
@@ -241,13 +203,13 @@ export function AuthScreenClassic({ initialError, onShowIntro }: { initialError:
           </div>
         )}
         {isRegister && (
-          <Field icon={<UserGlyph />}>
+          <Field label="表示名" icon={<UserGlyph />}>
             <input
               className="auth-field-input"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               maxLength={40}
-              placeholder="表示名（40文字まで）"
+              placeholder="40文字まで"
               autoComplete="nickname"
               autoFocus
             />
@@ -255,7 +217,7 @@ export function AuthScreenClassic({ initialError, onShowIntro }: { initialError:
         )}
 
 
-        <Field icon={<UserGlyph />} invalid={usernameInvalid}>
+        <Field label="ユーザー名" icon={<UserGlyph />} invalid={usernameInvalid}>
           <input
             className="auth-field-input"
             value={username}
@@ -265,7 +227,7 @@ export function AuthScreenClassic({ initialError, onShowIntro }: { initialError:
             spellCheck={false}
             autoComplete="username"
             maxLength={20}
-            placeholder="ユーザー名"
+            placeholder="sora_123"
             autoFocus={!isRegister}
           />
         </Field>
@@ -273,7 +235,7 @@ export function AuthScreenClassic({ initialError, onShowIntro }: { initialError:
           <p className={`auth-hint${usernameInvalid ? " bad" : ""}`}>英小文字・数字・_ の3〜20文字</p>
         )}
 
-        <Field icon={<LockGlyph />} invalid={passwordShort}>
+        <Field label="パスワード" icon={<LockGlyph />} invalid={passwordShort}>
           <input
             className="auth-field-input"
             type={showPassword ? "text" : "password"}
@@ -281,7 +243,7 @@ export function AuthScreenClassic({ initialError, onShowIntro }: { initialError:
             onChange={(e) => setPassword(e.target.value)}
             autoComplete={isRegister ? "new-password" : "current-password"}
             maxLength={72}
-            placeholder={isRegister ? "パスワード（8文字以上）" : "パスワード"}
+            placeholder={isRegister ? "8文字以上" : "パスワードを入力"}
           />
           <button
             type="button"

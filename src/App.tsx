@@ -9,10 +9,10 @@ import { ChatBootScreen } from "./Loading";
 import { clearCache, loadMeDb, saveMeDb } from "./cache";
 import { GroupCallHost } from "./GroupCallScreen";
 import { Home } from "./Home";
-import { Intro, hasSeenIntro, resetIntro } from "./Intro";
 import { CoachTour } from "./CoachTour";
 import { MaintenanceScreen } from "./Maintenance";
 import type { BanInfo, Me } from "./types";
+import { Splash, shouldShowSplash } from "./Splash";
 import { syncAvatars } from "./avatarCache";
 import { isPrivateBrowsing } from "./idb";
 import { PrivateBrowsingScreen } from "./PrivateBrowsingScreen";
@@ -43,9 +43,9 @@ function AppMain() {
   const [ban, setBan] = useState<BanInfo | null>(null);
   // メンテナンス中の文言（あれば、ほかの画面より先にメンテナンスの表示を出す）
   const [maintenance, setMaintenance] = useState<string | null>(null);
+  const [splash, setSplash] = useState(shouldShowSplash);
+  const endSplash = useCallback(() => setSplash(false), []);
   const [authError] = useState(() => new URLSearchParams(window.location.search).get("auth_error"));
-  // 初めて起動したときは、ウェルカムと機能紹介を出す（見終わると二度と自動では出ない）
-  const [introOpen, setIntroOpen] = useState(() => !hasSeenIntro());
 
   // 自分の情報は保存したものを先に表示し、サーバーで確かめ直す（ログインや利用停止の確認はサーバーで行う）
   const applyMe = useCallback((next: Me) => {
@@ -94,20 +94,14 @@ function AppMain() {
     };
   }, [loadMe]);
 
+  if (splash) return <Splash onDone={endSplash} />;
   if (maintenance) return <MaintenanceScreen message={maintenance} />;
   if (ban) return <BannedScreen ban={ban} onRecheck={loadMe} />;
-  if (introOpen) return <Intro onDone={() => setIntroOpen(false)} />;
   if (me === undefined) return <ChatBootScreen />;
   if (!me) {
     const Screen = getDesign() === "classic" ? AuthScreenClassic : AuthScreen;
     return (
-      <Screen
-        initialError={authError}
-        onShowIntro={() => {
-          resetIntro();
-          setIntroOpen(true);
-        }}
-      />
+      <Screen initialError={authError} />
     );
   }
 

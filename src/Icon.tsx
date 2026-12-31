@@ -1,6 +1,7 @@
 // Instagram 風の線アイコン（外部フォントに依存しない）
 const PATHS: Record<string, string> = {
   back: '<polyline points="15 4 7 12 15 20"/>',
+  reply: '<polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
   close: '<path d="M5 5l14 14M19 5L5 19"/>',
   compose: '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',

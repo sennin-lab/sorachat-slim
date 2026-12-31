@@ -5,6 +5,7 @@ import App from "./App";
 import { trackKeyboard } from "./keyboard";
 import "./styles.css";
 import "./motion.css";
+import "./central.css";
 import { applyDesign } from "./design";
 import { installRipple } from "./ripple";
 import { applyAppIcon } from "./iconPrefs";

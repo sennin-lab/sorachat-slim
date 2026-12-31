@@ -29,6 +29,12 @@ export function setDesign(design: Design) {
 export function applyDesign() {
   const design = getDesign();
   document.documentElement.dataset.design = design;
+  // ログイン画面でも、保存してあるダークモードの設定を使う（背景は白か黒）
+  try {
+    document.documentElement.dataset.theme = window.localStorage.getItem("sorachat-theme") === "dark" ? "dark" : "light";
+  } catch {
+    // 読めないときはライトのまま
+  }
   const existing = document.getElementById(STYLE_ID);
   if (design === "material") {
     if (existing) return;

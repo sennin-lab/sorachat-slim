@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { useRef, useState, type ReactNode, type TouchEvent } from "react";
 
 // この距離（px）以上、右から左へ引いたら返信になる。途中で指を離したら戻る
@@ -64,7 +65,7 @@ export function SwipeReply({ enabled, onReply, children }: { enabled: boolean; o
       onTouchCancel={() => finish(true)}
     >
       <span className="swipe-hint" style={{ opacity: hintOpacity }} aria-hidden="true">
-        <i className="fa-solid fa-reply" />
+        <Icon name="reply" size={20} />
       </span>
       <div
         className="swipe-body"

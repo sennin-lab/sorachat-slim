@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, api, delete_, post } from "./api";
-import { Avatar } from "./Avatar";
+import { Avatar, GroupAvatar } from "./Avatar";
 import { SenninaiConfirm } from "./SenninaiConfirm";
 import { RoomSettingsSheet } from "./RoomSettingsSheet";
 import { SENNIN_BOT_ID } from "./robot";
@@ -914,6 +914,12 @@ export function ChatView({
           onClick={() => (isGroup ? setShowInfo(true) : setShowProfile(true))}
           aria-label={isGroup ? "グループ情報" : "プロフィール"}
         >
+          {conversation &&
+            (isGroup ? (
+              <GroupAvatar conversationId={conversation.id} hasAvatar={conversation.hasAvatar} avatarVersion={conversation.avatarVersion} name={conversation.name} size={38} />
+            ) : (
+              <Avatar userId={conversation.otherId ?? ""} hasAvatar={conversation.hasAvatar} name={conversation.name} size={38} />
+            ))}
           <span>
             <strong>{conversation?.name ?? ""}</strong>
             {conversation && isGroup && <span className="muted small">{conversation.memberCount}人</span>}
@@ -1157,7 +1163,7 @@ export function ChatView({
             <small>{messagePreview(replyTo)}</small>
           </span>
           <button type="button" className="icon-btn" onClick={() => setReplyTo(null)} aria-label="返信をやめる">
-            <i className="fa-solid fa-xmark" aria-hidden="true" />
+            <Icon name="close" size={18} />
           </button>
         </div>
       )}
@@ -1193,7 +1199,12 @@ export function ChatView({
       )}
 
       {typingLabel && (
-        <div className="muted small" role="status" aria-live="polite" style={{ padding: "2px 14px 0", minHeight: 18 }}>
+        <div className="typing-row" role="status" aria-live="polite">
+          <span className="typing-dots" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
           {typingLabel}
         </div>
       )}

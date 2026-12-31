@@ -41,7 +41,7 @@ export function MessageMenu({
         </div>
         {!message.deleted && (
           <button onClick={onReply}>
-            <i className="fa-solid fa-reply" aria-hidden="true" /> 返信
+            <Icon name="reply" size={20} /> 返信
           </button>
         )}
         {isText && (
