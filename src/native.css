@@ -1,0 +1,99 @@
+/* ネイティブアプリ風の仕上げと動き */
+:root { --spring: cubic-bezier(0.32, 1.25, 0.45, 1); --glide: cubic-bezier(0.22, 1, 0.36, 1); }
+body { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+button, a, header, nav { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+button { touch-action: manipulation; transition-property: scale, background-color, color, opacity, transform, border-color; transition-duration: 0.25s; transition-timing-function: var(--spring); }
+button:active:not(:disabled) { scale: 0.95; }
+.page-scroll, .convs, .thread { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+/* 画面の切り替え・一覧・シート */
+.page:not(.is-closing) { animation: n-push 0.42s var(--glide) backwards; }
+.page:not(.is-closing) :is(.page-card, .profile-top, .profile-actions, .note) { animation: n-up 0.5s 0.08s var(--glide) backwards; }
+.conv-li, .friend-request, .more-list > *, .option-list > * { animation: n-up 0.45s var(--glide) backwards; }
+:is(.conv-li, .more-list > *, .option-list > *):nth-child(2) { animation-delay: 0.04s; }
+:is(.conv-li, .more-list > *, .option-list > *):nth-child(3) { animation-delay: 0.08s; }
+:is(.conv-li, .more-list > *, .option-list > *):nth-child(4) { animation-delay: 0.12s; }
+:is(.conv-li, .more-list > *, .option-list > *):nth-child(n+5) { animation-delay: 0.16s; }
+.thread .bubble { animation: n-pop 0.35s var(--spring) backwards; }
+.sheet:not(.is-closing) { animation: n-sheet 0.45s var(--glide) backwards; }
+.auth-form > * { animation: n-up 0.5s var(--glide) backwards; }
+.page-bar { backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
+@keyframes n-push { from { opacity: 0; translate: 28px 0; } }
+@keyframes n-up { from { opacity: 0; translate: 0 14px; } }
+@keyframes n-pop { from { opacity: 0; scale: 0.9; } }
+@keyframes n-sheet { from { translate: 0 100%; } }
+
+/* ようこそ：中央に大きく → 縮みながら上へ → SoraChatへ */
+.welcome { overflow-x: hidden; }
+.welcome .welcome-hello { font-size: 24px; font-weight: 700; color: var(--text); animation: n-hello 2.2s both; }
+@keyframes n-hello {
+  0% { opacity: 0; translate: 0 110px; scale: 2.2; animation-timing-function: var(--spring); }
+  28% { opacity: 1; translate: 0 110px; scale: 2.6; }
+  58% { opacity: 1; translate: 0 110px; scale: 2.6; animation-timing-function: cubic-bezier(0.65, 0, 0.25, 1); }
+  100% { opacity: 1; translate: 0 0; scale: 1; }
+}
+.welcome .welcome-name > span { animation-delay: 1.9s; }
+.welcome .welcome-actions > * { animation-delay: 2.35s; }
+
+/* 入力バー：＋と入力欄だけ。文字を入れると欄が縮んで送信ボタンが出る */
+:root[data-design] .composer { gap: 6px; }
+:root[data-design] .composer .composer-field { flex: 1; min-width: 0; }
+:root[data-design] .composer .send-btn { flex: none; width: 0; min-width: 0; height: 42px; padding: 0; margin-left: -6px; overflow: hidden; opacity: 0; scale: 0.3; rotate: -45deg; pointer-events: none; transition: width 0.35s var(--spring), margin 0.35s var(--spring), opacity 0.2s, scale 0.4s var(--spring), rotate 0.4s var(--spring); }
+:root[data-design] .composer .send-btn.is-shown { width: 42px; margin-left: 0; opacity: 1; scale: 1; rotate: 0deg; pointer-events: auto; }
+:root[data-design] .composer .plus .icon { transition: rotate 0.35s var(--spring); }
+:root[data-design] .composer .plus.is-open .icon { rotate: 45deg; }
+
+/* ＋のプルダウンメニュー */
+.attach-layer { position: fixed; inset: 0; z-index: 1000; }
+.attach-menu { position: fixed; min-width: 196px; padding: 6px; display: flex; flex-direction: column; border-radius: 18px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--text) 10%, transparent); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.22); transform-origin: bottom left; animation: n-menu 0.35s var(--spring) both; }
+.attach-menu button { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: none; color: var(--text); font: inherit; text-align: left; animation: n-up 0.3s var(--glide) backwards; }
+.attach-menu button:hover, .attach-menu button:active { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.attach-menu button > span { width: 22px; display: grid; place-items: center; font-size: 18px; }
+.attach-layer.is-closing .attach-menu { animation: n-menu 0.18s ease-in reverse both; }
+@keyframes n-menu { from { opacity: 0; scale: 0.6; translate: 0 10px; } }
+
+/* プロフィール */
+:root[data-design] .profile-page .cover { height: 180px; }
+:root[data-design] .profile-page .profile-top { margin: 0; padding-bottom: 8px; background: transparent; }
+:root[data-design] .profile-page .profile-avatar { margin-top: -56px; border: 4px solid var(--bg-soft); border-radius: 50%; background: var(--bg-soft); }
+:root[data-design] .profile-page .profile-name { font-size: 26px; letter-spacing: -0.01em; }
+:root[data-design] .profile-page .profile-status { max-width: 30em; margin: 6px 24px 0; text-align: center; }
+:root[data-design] .profile-page .profile-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: min(100%, 520px); margin: 0 auto; padding: 8px 16px; box-sizing: border-box; background: transparent; }
+:root[data-design] .profile-page .profile-actions .pill { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 72px; padding: 10px 4px; border: 0; border-radius: 16px; background: var(--panel); font-size: 12px; }
+:root[data-design] .profile-page :is(.note, .qr-card) { width: min(calc(100% - 32px), 488px); margin: 12px auto 0; box-sizing: border-box; border: 0; border-radius: 16px; background: var(--panel); box-shadow: none; }
+:root[data-design] .profile-page .note { min-height: 56px; }
+:root[data-design] .profile-page .note-view { display: flex; margin: 10px auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* 下のタブバー */
+:root[data-design] .tabbar { backdrop-filter: saturate(180%) blur(24px); -webkit-backdrop-filter: saturate(180%) blur(24px); background: color-mix(in srgb, var(--panel) 82%, transparent); }
+.tabbar .tab-btn:active { scale: 0.9; }
+.tabbar .tab-btn.on > :first-child { animation: n-tab 0.45s var(--spring); }
+@keyframes n-tab { 40% { scale: 1.22; translate: 0 -3px; } }
+
+/* 行は縮めずに、押した場所の色を変える */
+.page-row:active:not(:disabled), .conv-li button:active, .more-list > button:active, .option-list > button:active { scale: 1; background-color: color-mix(in srgb, var(--text) 8%, transparent); transition-duration: 0s; }
+:root[data-design] .page .page-card { border-radius: 16px; overflow: hidden; }
+
+/* iPhoneで入力時に画面が拡大しないようにする */
+@media (pointer: coarse) { :root[data-design] :is(input, textarea, select) { font-size: max(16px, 1em); } }
+.sheet { overscroll-behavior: contain; }
+
+/* 自然なばねの動き（対応ブラウザのみ） */
+@supports (animation-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(0, 0.12 6%, 0.42 13%, 0.74 21%, 0.95 29%, 1.04 37%, 1.06 46%, 1.03 60%, 1 78%, 1);
+    --glide: linear(0, 0.2 7%, 0.52 17%, 0.76 28%, 0.9 41%, 0.97 57%, 1);
+  }
+}
+.page:not(.is-closing) { animation-duration: 0.5s; }
+.sheet:not(.is-closing) { animation-duration: 0.55s; }
+/* 自分の吹き出しは右下から、相手は左下からふくらむ */
+.thread .bubble { transform-origin: bottom left; animation: n-bubble 0.45s var(--spring) backwards; }
+.thread .row.mine .bubble { transform-origin: bottom right; }
+@keyframes n-bubble { from { opacity: 0; scale: 0.86; translate: 0 10px; } }
+/* 押すときは素早く、離すとゆっくり戻る */
+button:active:not(:disabled) { transition-duration: 0.08s; }

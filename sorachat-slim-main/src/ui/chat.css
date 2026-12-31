@@ -1,0 +1,7 @@
+/* チャット画面の見た目（ui-components の色・文字色を使う） */
+/* 自分の吹き出しの時刻・既読は、暗い背景でも読めるように淡い文字色にする */
+.row.mine .bubble time { color: color-mix(in srgb, var(--mine-text) 62%, transparent); }
+.bubble.deleted { border: 1px dashed var(--line); }
+.bubble { border-radius: 20px; box-shadow: none; }
+.bubble time { font-size: 11px; letter-spacing: 0.01em; }
+.msg-meta time, .msg-meta .read { color: var(--muted); }

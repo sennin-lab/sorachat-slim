@@ -1212,8 +1212,10 @@ export function ChatView({
       <form className="composer" ref={formRef} onSubmit={onSubmit}>
         <button
           type="button"
-          className="composer-icon plus"
+          className={`composer-icon plus${attachOpen ? " is-open" : ""}`}
           onClick={() => setAttachOpen(true)}
+          aria-haspopup="menu"
+          aria-expanded={attachOpen}
           aria-label="添付"
           disabled={busy || Boolean(editing)}
         >
@@ -1238,7 +1240,12 @@ export function ChatView({
             aria-label="メッセージ"
           />
         </div>
-        <button className="send-btn" disabled={busy || (!hasText && !editing)} aria-label={editing ? "保存" : "送信"}>
+        <button
+          className={`send-btn${hasText || editing ? " is-shown" : ""}`}
+          tabIndex={hasText || editing ? 0 : -1}
+          // 押してもキーボードが閉じないようにする
+          onPointerDown={(e) => e.preventDefault()}
+          disabled={busy || (!hasText && !editing)} aria-label={editing ? "保存" : "送信"}>
           <i className={editing ? "fa-solid fa-check" : "fa-solid fa-paper-plane"} aria-hidden="true" />
         </button>
       </form>

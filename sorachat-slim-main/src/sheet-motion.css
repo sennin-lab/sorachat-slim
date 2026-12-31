@@ -1,0 +1,154 @@
+/* シート（ボトムモーダル）とメッセージの見た目・動きを強化する。
+   main.tsx で motion.css と ui の後に読み込むので、ここの指定が優先される。 */
+
+/* ---------- シート：指に追従させるため、開いた後の位置を固定しない ----------
+   fill-mode を both から backwards にすると、アニメーションが終わったあとは
+   inline の transform（指の位置）が効くようになる */
+.sheet-backdrop {
+  animation-fill-mode: backwards;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.sheet,
+.msg-menu {
+  animation-name: sheet-up;
+  animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.2, 1.12, 0.32, 1);
+  animation-fill-mode: backwards;
+  border-radius: 26px 26px 0 0;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  will-change: transform;
+  overscroll-behavior: contain;
+}
+
+.sheet.is-dragging {
+  transition: none !important;
+}
+
+/* 上に、つかめることを示す取っ手（既に .sheet-grip があるシートは、それを使う） */
+.sheet::before,
+.msg-menu::before {
+  content: "";
+  display: block;
+  flex: none;
+  width: 40px;
+  height: 5px;
+  margin: 8px auto 4px;
+  border-radius: 3px;
+  background: var(--line);
+  opacity: 0.9;
+}
+.sheet:has(> .sheet-grip)::before,
+.msg-menu:has(> .sheet-grip)::before {
+  display: none;
+}
+
+/* 閉じるときは、指で引いた位置から下へ送る。背景も引いた分だけ薄くなった位置から消える */
+.sheet.is-closing,
+.msg-menu.is-closing {
+  animation: sheet-drag-out 0.24s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.sheet-backdrop.is-closing {
+  animation: backdrop-out 0.24s ease both;
+}
+
+/* ボタンを押したときの反応（ui-components の Switch と同じく、少し沈んで戻る） */
+.sheet button,
+.msg-menu > button {
+  transition: background-color 0.18s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.sheet button:active,
+.msg-menu > button:active {
+  transform: scale(0.98);
+}
+.msg-menu .menu-reactions button {
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.msg-menu .menu-reactions button:active {
+  transform: scale(0.82);
+}
+
+/* ---------- メッセージの泡：見た目 ---------- */
+.bubble {
+  padding: 10px 14px;
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 3px 10px rgba(0, 0, 0, 0.06);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+}
+.bubble:active {
+  transform: scale(0.97);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+/* 自分の泡は、上がほんのり明るい面になって立体感が出る（スタンプ・写真・ゲームなどは塗りを変えない） */
+.row.mine .bubble:not(.stamp):not(.photo):not(.image):not(.deleted):not(.poll):not(.game) {
+  background-color: var(--mine);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 60%);
+  box-shadow: 0 3px 12px rgba(29, 127, 240, 0.28), 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.bubble.stamp,
+.bubble.photo,
+.bubble.image,
+.bubble.deleted {
+  box-shadow: none;
+}
+
+:root[data-theme="dark"] .row:not(.mine) .bubble:not(.stamp):not(.photo):not(.image):not(.deleted) {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- メッセージの泡：出現と余白 ---------- */
+/* 受信の同じ相手の連続（joinPrev）は、間をさらに詰めて、まとまりを強調する */
+.row.group-start {
+  margin-top: 6px;
+}
+.row.join-prev {
+  margin-top: 2px;
+}
+
+.row.enter {
+  animation: msg-rise 0.46s cubic-bezier(0.2, 1.15, 0.3, 1) both;
+}
+.row:not(.mine).enter {
+  transform-origin: left bottom;
+}
+
+/* ---------- 動きを減らす設定のときは、動きを止める ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .msg-menu,
+  .sheet-backdrop,
+  .row.enter {
+    animation: none !important;
+  }
+  .sheet.is-closing,
+  .msg-menu.is-closing,
+  .sheet-backdrop.is-closing {
+    animation: fade-out 0.12s ease both !important;
+  }
+  .bubble,
+  .sheet button,
+  .msg-menu > button {
+    transition: none !important;
+  }
+}
+
+/* ---------- キーフレーム ---------- */
+@keyframes sheet-up {
+  from { transform: translate3d(0, 100%, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+@keyframes sheet-drag-out {
+  from { transform: translate3d(0, var(--drag-y, 0px), 0); }
+  to { transform: translate3d(0, 100%, 0); }
+}
+@keyframes backdrop-out {
+  from { opacity: var(--drag-fade, 1); }
+  to { opacity: 0; }
+}
+@keyframes msg-rise {
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}

@@ -1,7 +1,9 @@
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { useExitClose } from "./useExitClose";
 
-// 「＋」から開く添付メニュー（連絡先・投票・ミニゲーム）
+// 「＋」から開くプルダウンメニュー
 export function AttachSheet({
   onContact,
   onPoll,
@@ -20,46 +22,47 @@ export function AttachSheet({
   onClose: () => void;
 }) {
   const { closing, close } = useExitClose(onClose);
-  return (
-    <div className={`sheet-backdrop${closing ? " is-closing" : ""}`} onClick={() => close()}>
-      <div
-        className={`sheet attach-sheet${closing ? " is-closing" : ""}`}
-        role="dialog"
-        aria-label="添付"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sheet-title-row">
-          <span />
-          <strong>添付</strong>
-          <button type="button" className="icon-btn modal-x" onClick={() => close()} aria-label="閉じる">
-            ×
-          </button>
-        </div>
-        <button onClick={onContact}>
-          <Icon name="card" size={22} /> <span>連絡先（SoraChat）</span>
-        </button>
-        <button onClick={onPoll}>
-          <Icon name="poll" size={22} /> <span>投票</span>
-        </button>
-        {onImage && (
-          <button onClick={onImage}>
-            <Icon name="card" size={22} /> <span>画像</span>
-          </button>
+  const [pos, setPos] = useState({ left: 14, bottom: 72 });
+
+  useEffect(() => {
+    // ＋ボタンのすぐ上に出す（キーボードの開閉にも追従）
+    const place = () => {
+      const r = document.querySelector(".composer .plus")?.getBoundingClientRect();
+      if (r) setPos({ left: r.left, bottom: window.innerHeight - r.top + 10 });
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    place();
+    window.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("resize", place);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("resize", place);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [close]);
+
+  const items = [
+    { label: "画像", icon: <i className="fa-solid fa-image" />, run: onImage },
+    { label: "スタンプ", icon: <i className="fa-solid fa-face-smile" />, run: onStamp },
+    { label: "連絡先", icon: <Icon name="card" size={20} />, run: onContact },
+    { label: "投票", icon: <Icon name="poll" size={20} />, run: onPoll },
+    { label: "ミニゲーム", icon: <Icon name="game" size={20} />, run: onGame }
+  ];
+
+  return createPortal(
+    <div className={`attach-layer${closing ? " is-closing" : ""}`} onClick={() => close()}>
+      <div className="attach-menu" role="menu" aria-label="添付" style={pos} onClick={(e) => e.stopPropagation()}>
+        {items.map((item, i) =>
+          item.run ? (
+            <button type="button" role="menuitem" key={item.label} onClick={item.run} style={{ animationDelay: `${i * 35}ms` }}>
+              <span aria-hidden="true">{item.icon}</span>
+              {item.label}
+            </button>
+          ) : null
         )}
-        {onStamp && (
-          <button onClick={onStamp}>
-            <Icon name="card" size={22} /> <span>スタンプ</span>
-          </button>
-        )}
-        {onGame && (
-          <button onClick={onGame}>
-            <Icon name="game" size={22} /> <span>ミニゲーム</span>
-          </button>
-        )}
-        <button className="cancel" onClick={() => close()}>
-          キャンセル
-        </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -1,0 +1,1550 @@
+/* スタンプショップ：Sennin Account デザインシステム仕様（Material Design 3）のトークンと部品。
+   .shop-root の中だけに効く（アプリの他の画面は変えない）。 */
+.shop-root {
+  --primary: #0b57d0;
+  --on-primary: #ffffff;
+  --primary-c: #d3e3fd;
+  --on-primary-c: #041e49;
+  --secondary-c: #dae2f9;
+  --on-secondary-c: #131c2b;
+  --surface: #f9f9ff;
+  --s-lowest: #ffffff;
+  --s-low: #f3f3fa;
+  --s-cont: #ededf4;
+  --s-high: #e7e8ee;
+  --s-highest: #e2e2e9;
+  --on-surface: #191c20;
+  --on-surface-v: #44474e;
+  --outline: #74777f;
+  --outline-v: #c4c6d0;
+  --error: #ba1a1a;
+  --error-c: #ffdad6;
+  --on-error-c: #410002;
+  --success: #146c2e;
+  --success-c: #c4eed0;
+  --on-success-c: #072711;
+  --warn-c: #ffdfa6;
+  --on-warn-c: #271900;
+  --inverse: #2e3036;
+  --on-inverse: #f0f0f7;
+  --scrim: rgba(0, 0, 0, 0.32);
+  --r-xs: 4px;
+  --r-s: 8px;
+  --r-m: 12px;
+  --r-l: 16px;
+  --r-xl: 28px;
+  --r-full: 100px;
+  --elev1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px 1px rgba(0, 0, 0, 0.15);
+  --elev3: 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 8px 3px rgba(0, 0, 0, 0.15);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --t-short: 200ms;
+  --t-mid: 350ms;
+
+  font-family: Roboto, "Noto Sans JP", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.25px;
+  color: var(--on-surface);
+}
+@media (prefers-color-scheme: dark) {
+  .shop-root {
+    --primary: #a8c7fa;
+    --on-primary: #062e6f;
+    --primary-c: #0842a0;
+    --on-primary-c: #d3e3fd;
+    --secondary-c: #3e4759;
+    --on-secondary-c: #dae2f9;
+    --surface: #111318;
+    --s-lowest: #0c0e13;
+    --s-low: #191c20;
+    --s-cont: #1d2024;
+    --s-high: #282a2f;
+    --s-highest: #33353a;
+    --on-surface: #e2e2e9;
+    --on-surface-v: #c4c6d0;
+    --outline: #8e9099;
+    --outline-v: #44474e;
+    --error: #ffb4ab;
+    --error-c: #93000a;
+    --on-error-c: #ffdad6;
+    --success: #6dd58c;
+    --success-c: #0f5223;
+    --on-success-c: #c4eed0;
+    --warn-c: #5d4200;
+    --on-warn-c: #ffdfa6;
+    --inverse: #e2e2e9;
+    --on-inverse: #2e3036;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --elev1: 0 1px 2px rgba(0, 0, 0, 0.6), 0 1px 3px 1px rgba(0, 0, 0, 0.3);
+    --elev3: 0 1px 3px rgba(0, 0, 0, 0.6), 0 4px 8px 3px rgba(0, 0, 0, 0.3);
+  }
+}
+
+/* 全画面のページ */
+.shop-page {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow-y: auto;
+  background: var(--surface);
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: shop-rise var(--t-mid) var(--ease-out) both;
+}
+.shop-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 64px;
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--on-surface);
+}
+.shop-title {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-main {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 8px 16px 120px;
+}
+.shop-progress {
+  height: 4px;
+  background: var(--secondary-c);
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px;
+}
+.shop-progress::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  background: var(--primary);
+  animation: shop-bar 1.2s var(--ease) infinite;
+}
+@keyframes shop-bar {
+  0% { left: -40%; }
+  100% { left: 100%; }
+}
+@keyframes shop-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+.shop-rise {
+  animation: shop-rise var(--t-mid) var(--ease-out) both;
+}
+
+/* ボタン */
+.shop-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 24px;
+  border: 1px solid transparent;
+  border-radius: var(--r-full);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  cursor: pointer;
+  transition: box-shadow var(--t-short) var(--ease), border-radius var(--t-short) var(--ease);
+}
+.shop-btn:hover { box-shadow: var(--elev1); }
+.shop-btn:active { border-radius: var(--r-s); }
+.shop-btn:disabled { opacity: 0.38; cursor: default; box-shadow: none; }
+.shop-btn.filled { background: var(--primary); color: var(--on-primary); }
+.shop-btn.tonal { background: var(--secondary-c); color: var(--on-secondary-c); }
+.shop-btn.outlined { background: transparent; color: var(--primary); border-color: var(--outline-v); }
+.shop-btn.outlined:hover { box-shadow: none; }
+.shop-btn.text { background: transparent; color: var(--primary); padding: 0 12px; }
+.shop-btn.text:hover { box-shadow: none; }
+.shop-btn.danger { background: transparent; color: var(--error); padding: 0 12px; }
+.shop-btn.danger:hover { box-shadow: none; }
+.shop-btn.small { height: 32px; padding: 0 16px; font-size: 13px; }
+.shop-btn.block { width: 100%; }
+.shop-icon-btn {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--on-surface);
+  cursor: pointer;
+}
+.shop-icon-btn:hover { background: var(--s-high); }
+
+/* 出品（拡張 FAB） */
+.shop-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  height: 56px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--r-l);
+  background: var(--primary-c);
+  color: var(--on-primary-c);
+  box-shadow: var(--elev3);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  z-index: 3;
+  animation: shop-rise var(--t-mid) var(--spring) both;
+}
+
+/* チップ（並べ替え） */
+.shop-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 0 16px;
+  scrollbar-width: none;
+}
+.shop-chip {
+  flex: none;
+  height: 32px;
+  padding: 0 16px;
+  border-radius: var(--r-s);
+  border: 1px solid var(--outline);
+  background: transparent;
+  color: var(--on-surface-v);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.shop-chip.is-on {
+  background: var(--secondary-c);
+  color: var(--on-secondary-c);
+  border-color: transparent;
+}
+
+/* カード */
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+.shop-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-m);
+  background: var(--s-low);
+  box-shadow: var(--elev1);
+  overflow: hidden;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  transition: box-shadow var(--t-short) var(--ease);
+}
+.shop-card:hover { box-shadow: var(--elev3); }
+.shop-card-media {
+  aspect-ratio: 1 / 1;
+  background: var(--s-high);
+  display: grid;
+  place-items: center;
+}
+.shop-card-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.shop-card-name {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-card-author {
+  font-size: 12px;
+  color: var(--on-surface-v);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* 画像 */
+.shop-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.shop-thumb-empty {
+  color: var(--on-surface-v);
+  opacity: 0.6;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+/* 星・評価 */
+.shop-stars {
+  color: var(--primary);
+  letter-spacing: 1px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.shop-stars .off { color: var(--outline-v); }
+.shop-rating-text {
+  font-size: 12px;
+  color: var(--on-surface-v);
+}
+
+/* ピル（バッジ） */
+.shop-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-s);
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--s-highest);
+  color: var(--on-surface);
+  white-space: nowrap;
+}
+.shop-pill.ok { background: var(--success-c); color: var(--on-success-c); }
+.shop-pill.warn { background: var(--warn-c); color: var(--on-warn-c); }
+.shop-pill.err { background: var(--error-c); color: var(--on-error-c); }
+
+/* 詳細 */
+.shop-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 0 8px;
+}
+.shop-hero-media {
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  border-radius: var(--r-xl);
+  background: var(--s-high);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.shop-headline {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin: 0;
+}
+.shop-author-link {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--primary);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.shop-buy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px;
+  border-radius: var(--r-l);
+  background: var(--s-low);
+}
+.shop-price {
+  font-size: 22px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.shop-section {
+  margin-top: 24px;
+}
+.shop-section h2 {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 500;
+  letter-spacing: 0;
+  margin: 0 0 12px;
+}
+.shop-prose {
+  white-space: pre-wrap;
+  color: var(--on-surface);
+  font-size: 15px;
+  line-height: 24px;
+  margin: 0;
+}
+.shop-muted { color: var(--on-surface-v); font-size: 13px; }
+.shop-stamp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.shop-stamp-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--r-m);
+  background: var(--s-low);
+}
+.shop-stamp-tile .media {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-s);
+  overflow: hidden;
+  background: var(--s-high);
+}
+.shop-stamp-tile small {
+  font-size: 12px;
+  color: var(--on-surface-v);
+  text-align: center;
+}
+.shop-review-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border-radius: var(--r-l);
+  background: var(--primary-c);
+  color: var(--on-primary-c);
+}
+.shop-review-score {
+  font-size: 36px;
+  line-height: 40px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.shop-review {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--outline-v);
+}
+.shop-review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.shop-review p {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 14px;
+}
+
+/* 星を選ぶ */
+.shop-star-pick {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.shop-star-pick button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 26px;
+  color: var(--outline-v);
+  cursor: pointer;
+  transition: transform var(--t-short) var(--spring);
+}
+.shop-star-pick button[aria-pressed="true"] { color: var(--primary); }
+.shop-star-pick button:hover { background: var(--s-high); }
+
+/* 入力欄（浮き上がりラベル・outlined） */
+.shop-field {
+  position: relative;
+  display: block;
+  margin-bottom: 16px;
+}
+.shop-field input,
+.shop-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: 16px;
+  border: 1px solid var(--outline);
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+  transition: border-color var(--t-short) var(--ease), box-shadow var(--t-short) var(--ease);
+}
+.shop-field textarea {
+  min-height: 112px;
+  resize: vertical;
+}
+.shop-field:hover input,
+.shop-field:hover textarea { border-color: var(--on-surface); }
+.shop-field input:focus,
+.shop-field textarea:focus {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.shop-field span {
+  position: absolute;
+  left: 12px;
+  top: 16px;
+  padding: 0 4px;
+  background: var(--surface);
+  color: var(--on-surface-v);
+  font-size: 16px;
+  pointer-events: none;
+  transform-origin: left top;
+  transition: transform var(--t-short) var(--ease), color var(--t-short) var(--ease);
+}
+.shop-field input:focus ~ span,
+.shop-field input:not(:placeholder-shown) ~ span,
+.shop-field textarea:focus ~ span,
+.shop-field textarea:not(:placeholder-shown) ~ span {
+  transform: translateY(-24px) scale(0.75);
+  color: var(--primary);
+}
+.shop-field input:not(:focus):not(:placeholder-shown) ~ span,
+.shop-field textarea:not(:focus):not(:placeholder-shown) ~ span {
+  color: var(--on-surface-v);
+}
+.shop-field .shop-help {
+  display: block;
+  padding: 4px 16px 0;
+  font-size: 12px;
+  color: var(--on-surface-v);
+}
+
+/* カード（出品ページ用の枠） */
+.shop-panel {
+  border: 1px solid var(--outline-v);
+  border-radius: var(--r-m);
+  padding: 20px;
+  background: var(--s-lowest);
+  margin-bottom: 16px;
+}
+.shop-panel h2 {
+  font-size: 16px;
+  font-weight: 500;
+  margin: 0 0 12px;
+}
+.shop-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shop-item-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: var(--r-s);
+  background: var(--s-low);
+}
+.shop-item-row img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  border-radius: var(--r-xs);
+  flex: none;
+}
+.shop-item-row input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--outline);
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--on-surface);
+  font: inherit;
+}
+
+/* 通知（スナックバー） */
+.shop-snack {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: min(90vw, 560px);
+  padding: 14px 16px;
+  border-radius: var(--r-xs);
+  background: var(--inverse);
+  color: var(--on-inverse);
+  box-shadow: var(--elev3);
+  font-size: 14px;
+  z-index: 70;
+  animation: shop-rise var(--t-short) var(--ease-out) both;
+}
+
+/* 作者ページ */
+.shop-author-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0 8px;
+}
+.shop-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--primary-c);
+  color: var(--on-primary-c);
+  font-size: 28px;
+  flex: none;
+}
+
+.shop-empty {
+  text-align: center;
+  padding: 48px 16px;
+  color: var(--on-surface-v);
+}
+.shop-error {
+  margin: 8px 0 12px;
+  padding: 12px 16px;
+  border-radius: var(--r-s);
+  background: var(--error-c);
+  color: var(--on-error-c);
+  font-size: 13px;
+}
+.shop-note {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border-radius: var(--r-s);
+  background: var(--warn-c);
+  color: var(--on-warn-c);
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .shop-title { font-size: 20px; }
+  .shop-headline { font-size: 24px; line-height: 32px; }
+  .shop-main { padding: 8px 16px 120px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-root *,
+  .shop-root,
+  .shop-page,
+  .shop-fab,
+  .shop-snack {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---- 購入の確認（M3 ダイアログ）・ポイントの説明・設定の表示 ---- */
+.shop-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: shop-fade var(--t-short) var(--ease-out) both;
+}
+.shop-dialog {
+  width: 100%;
+  max-width: 420px;
+  box-sizing: border-box;
+  padding: 24px;
+  border-radius: var(--r-xl);
+  background: var(--s-high);
+  color: var(--on-surface);
+  box-shadow: var(--elev3);
+  animation: shop-dialog-in var(--t-mid) var(--spring) both;
+}
+.shop-dialog-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--secondary-c);
+  color: var(--on-secondary-c);
+  margin-bottom: 16px;
+}
+.shop-dialog-icon.is-danger {
+  background: var(--error-c);
+  color: var(--on-error-c);
+}
+.shop-dialog-title {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin: 0 0 16px;
+}
+.shop-dialog-body {
+  color: var(--on-surface-v);
+  font-size: 14px;
+  line-height: 20px;
+}
+.shop-dialog-body p {
+  margin: 0 0 8px;
+}
+.shop-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+.shop-buy-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.shop-notes {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  line-height: 24px;
+  font-size: 15px;
+}
+.shop-kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 12px 16px;
+  margin: 0;
+  align-items: center;
+}
+.shop-kv dt {
+  color: var(--on-surface-v);
+  font-size: 13px;
+}
+.shop-kv dd {
+  margin: 0;
+}
+.shop-root a.shop-btn {
+  text-decoration: none;
+}
+@keyframes shop-dialog-in {
+  from { opacity: 0; transform: translateY(40px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes shop-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---- 一覧：見本の並び（購入前でも中身が分かる）---- */
+.shop-hint {
+  margin: 4px 4px 12px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--on-surface-v);
+}
+.shop-card-media {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+.shop-card-media.is-multi {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+  background: var(--s-highest);
+}
+.shop-card-cell {
+  display: grid;
+  place-items: center;
+  background: var(--s-high);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.shop-card-media.is-multi .shop-card-cell .shop-thumb {
+  padding: 10%;
+}
+.shop-card-media:not(.is-multi) .shop-card-cell,
+.shop-card-media:not(.is-multi) .shop-thumb-empty {
+  width: 100%;
+  height: 100%;
+}
+.shop-card-media:not(.is-multi) .shop-thumb {
+  padding: 12%;
+}
+.shop-card-count {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  height: 22px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-s);
+  background: var(--inverse);
+  color: var(--on-inverse);
+  font-size: 12px;
+  font-weight: 500;
+}
+.shop-price-small {
+  font-size: 14px;
+}
+.shop-card-state {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+/* ---- 購入の画面（Google Play の購入画面の配置。表示の名前は senninaccount）---- */
+.pay-scrim {
+  padding: 16px;
+}
+.pay-sheet {
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border-radius: var(--r-xl);
+  background: var(--s-lowest);
+  color: var(--on-surface);
+  box-shadow: var(--elev3);
+  animation: shop-dialog-in var(--t-mid) var(--spring) both;
+}
+.pay-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding: 0 8px 0 24px;
+  border-bottom: 1px solid var(--outline-v);
+}
+.pay-brand {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  color: var(--primary);
+}
+.pay-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--outline-v);
+}
+.pay-item {
+  align-items: center;
+}
+.pay-thumb {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-m);
+  background: var(--s-high);
+  overflow: hidden;
+}
+.pay-thumb .shop-thumb {
+  padding: 8%;
+}
+.pay-item-text,
+.pay-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pay-item-name {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pay-item-sub,
+.pay-row-sub {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--on-surface-v);
+}
+.pay-price {
+  flex: none;
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pay-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary-c);
+  color: var(--on-primary-c);
+}
+.pay-row-main {
+  font-size: 16px;
+  line-height: 24px;
+}
+.pay-error {
+  margin: 0;
+  padding: 12px 24px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--error);
+}
+.pay-foot {
+  padding: 16px 24px 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--on-surface-v);
+}
+.pay-foot p {
+  margin: 0 0 6px;
+}
+.pay-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 24px 24px;
+}
+.pay-buy {
+  height: 40px;
+  min-width: 120px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: var(--r-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  cursor: pointer;
+  box-shadow: var(--elev1);
+  transition: box-shadow var(--t-short) var(--ease), opacity var(--t-short) var(--ease);
+}
+.pay-buy:hover {
+  box-shadow: var(--elev3);
+}
+.pay-buy:disabled {
+  opacity: 0.38;
+  cursor: default;
+  box-shadow: none;
+}
+
+/* ---- クリスマスイベント（落ち着いた配色。Material の面と角丸に合わせる）---- */
+.xmas-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.xmas-tab {
+  flex: 1;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.xmas-tab.is-on {
+  background: var(--tonal);
+  color: var(--tonal-text);
+  font-weight: 500;
+}
+.xmas-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.xmas-lead,
+.xmas-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.xmas-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.xmas-card h2,
+.xmas-section h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+.xmas-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.xmas-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+  flex: 1;
+  min-width: 0;
+}
+.xmas-field input,
+.xmas-field textarea {
+  font: inherit;
+  font-size: max(16px, 1em);
+  color: var(--text);
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.xmas-field textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+.xmas-row2 {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.xmas-btn {
+  align-self: flex-end;
+  height: 40px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.xmas-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.xmas-btn.text {
+  background: transparent;
+  color: var(--danger);
+  padding: 0 8px;
+  align-self: auto;
+}
+.xmas-plan-body {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.xmas-muted {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.xmas-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+.xmas-answers {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.xmas-chip {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.xmas-chip.is-on {
+  background: var(--tonal);
+  color: var(--tonal-text);
+  border-color: transparent;
+}
+.xmas-chip:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.xmas-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--raised);
+  font-size: 12px;
+}
+.xmas-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.xmas-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.xmas-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.xmas-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xmas-loading {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--tonal);
+}
+.xmas-mine {
+  align-items: center;
+  text-align: center;
+}
+.xmas-score {
+  font-size: 40px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.xmas-ranking {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.xmas-ranking li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.xmas-ranking li.is-me {
+  background: var(--mine);
+  color: var(--mine-text);
+  border-color: transparent;
+}
+.xmas-rank {
+  width: 28px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.xmas-points {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+/* ---- 動き（Sennin Account と同じ速さ・同じ曲線）---- */
+@keyframes shop-pop {
+  from { opacity: 0; transform: scale(0.4) rotate(-25deg); }
+}
+@keyframes shop-ripple-out {
+  60% { opacity: 0.12; }
+  to { transform: scale(1); opacity: 0; }
+}
+.shop-root .shop-btn,
+.shop-root .shop-fab,
+.shop-root .shop-card,
+.shop-root .shop-chip,
+.shop-root .shop-icon-btn,
+.shop-root .pay-buy {
+  position: relative;
+  overflow: hidden;
+}
+.shop-ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.14;
+  transform: scale(0);
+  pointer-events: none;
+  animation: shop-ripple-out 550ms var(--ease) forwards;
+}
+.shop-root .shop-btn:active:not(:disabled),
+.shop-root .pay-buy:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.shop-card {
+  transition: box-shadow var(--t-short) var(--ease), transform var(--t-short) var(--ease);
+}
+.shop-card:hover {
+  transform: translateY(-2px);
+}
+.shop-card:active {
+  transform: scale(0.98);
+}
+.pay-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.sennin-logo {
+  flex: none;
+  animation: shop-pop 700ms var(--spring) backwards;
+}
+.pay-wordmark {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  color: var(--primary);
+  animation: shop-rise var(--t-mid) var(--ease-out) 120ms backwards;
+}
+.pay-sheet > .pay-row,
+.pay-sheet > .pay-error,
+.pay-sheet > .pay-foot,
+.pay-sheet > .pay-actions {
+  animation: shop-rise var(--t-long) var(--ease-out) backwards;
+}
+.pay-sheet > .pay-row:nth-of-type(2) { animation-delay: 60ms; }
+.pay-sheet > .pay-row:nth-of-type(3) { animation-delay: 120ms; }
+.pay-sheet > .pay-foot { animation-delay: 180ms; }
+.pay-sheet > .pay-actions { animation-delay: 220ms; }
+.pay-scrim .pay-sheet .pay-buy {
+  transition: box-shadow var(--t-short) var(--ease), transform var(--t-short) var(--ease), opacity var(--t-short);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-root *,
+  .shop-root *::before,
+  .shop-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ===== 出品ボタンの位置を右下に固定 =====
+   波紋の用の「.shop-root .shop-fab { position: relative }」が固定配置を上書きし、
+   ボタンが通常の流れに入って画面の下に出ていた。ここで固定に戻す。 */
+.shop-root .shop-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 3;
+  background: linear-gradient(135deg, var(--primary) 0%, #1b2e55 100%);
+  color: #fff8e6;
+  border: 1px solid var(--gold-line);
+  letter-spacing: 0.4px;
+}
+
+/* ===== 高級感（金のアクセント・ぼかした背景・光る価格） ===== */
+.shop-root {
+  --gold: #b8923c;
+  --gold-ink: #7a5a18;
+  --gold-soft: rgba(184, 146, 60, 0.16);
+  --gold-line: rgba(184, 146, 60, 0.55);
+}
+@media (prefers-color-scheme: dark) {
+  .shop-root {
+    --gold: #e6c575;
+    --gold-ink: #e6c575;
+    --gold-soft: rgba(230, 197, 117, 0.14);
+    --gold-line: rgba(230, 197, 117, 0.5);
+  }
+}
+
+.pay-scrim {
+  background: rgba(10, 12, 22, 0.42);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+}
+.pay-sheet {
+  position: relative;
+  background: linear-gradient(180deg, var(--s-lowest) 0%, var(--s-low) 100%);
+  border: 1px solid var(--gold-line);
+  box-shadow: 0 0 0 6px var(--gold-soft), 0 28px 64px -18px rgba(0, 0, 0, 0.5);
+  animation: pay-in 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+/* 上端の金の筋が、ゆっくり流れる */
+.pay-sheet::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  background-size: 200% 100%;
+  animation: pay-shine 2.6s linear infinite;
+  pointer-events: none;
+}
+.pay-sheet .pay-row:first-of-type .pay-thumb {
+  box-shadow: 0 0 0 1px var(--gold-line);
+}
+.pay-price.luxe {
+  font-size: 20px;
+  background: linear-gradient(100deg, #8a6a24 0%, var(--gold) 36%, #fff3c4 50%, var(--gold) 64%, #8a6a24 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: pay-gleam 3.4s ease-in-out infinite;
+}
+.pay-icon {
+  background: linear-gradient(135deg, var(--gold) 0%, #8a6a24 100%);
+  color: #fff8e0;
+}
+.pay-scrim .pay-buy {
+  position: relative;
+  overflow: hidden;
+  min-width: 148px;
+  height: 44px;
+  background: linear-gradient(135deg, #1b2236 0%, #2d3a5c 100%);
+  color: #f8e7b0;
+  border: 1px solid var(--gold-line);
+  letter-spacing: 0.6px;
+}
+/* 購入ボタンの表面を、光が一度すべる */
+.pay-scrim .pay-buy::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 50%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: skewX(-20deg);
+  animation: pay-sweep 3.6s ease-in-out 1s infinite;
+  pointer-events: none;
+}
+.pay-scrim .pay-buy:disabled {
+  background: var(--s-high);
+  color: var(--on-surface-v);
+  border-color: transparent;
+}
+.pay-scrim .pay-buy:disabled::after {
+  display: none;
+}
+
+/* 手に入れた演出：金の円が描かれ、チェックが現れる */
+.pay-done {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: var(--s-lowest);
+  animation: shop-fade 300ms var(--ease-out) both;
+}
+.pay-done p {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: 0.6px;
+  color: var(--gold-ink);
+  animation: shop-rise 500ms var(--ease-out) 380ms both;
+}
+.pay-check {
+  width: 88px;
+  height: 88px;
+}
+.pay-check circle {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.6;
+  stroke-dasharray: 152;
+  stroke-dashoffset: 152;
+  animation: pay-draw 700ms var(--ease-out) forwards;
+}
+.pay-check path {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: pay-draw 480ms var(--ease-out) 620ms forwards;
+}
+
+/* ===== マイ商品 ===== */
+.shop-manage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.shop-manage-head .shop-hint {
+  margin: 0;
+  flex: 1;
+}
+.shop-manage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.shop-manage-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--r-m);
+  background: var(--s-low);
+  box-shadow: var(--elev1);
+  border: 1px solid var(--gold-soft);
+  animation: shop-rise var(--t-mid) var(--ease-out) both;
+}
+.shop-manage-row.is-hidden {
+  opacity: 0.72;
+  border-style: dashed;
+  border-color: var(--outline-v);
+}
+.shop-manage-thumb {
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-m);
+  background: var(--s-high);
+  overflow: hidden;
+}
+.shop-manage-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.shop-manage-name {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-manage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--on-surface-v);
+}
+.shop-manage-price {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--gold-ink);
+  font-variant-numeric: tabular-nums;
+}
+.shop-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+@keyframes pay-in {
+  from { opacity: 0; transform: translateY(28px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pay-shine {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@keyframes pay-gleam {
+  0%, 100% { background-position: 100% 0; }
+  50% { background-position: 0 0; }
+}
+@keyframes pay-sweep {
+  0% { left: -60%; }
+  55%, 100% { left: 130%; }
+}
+@keyframes pay-draw {
+  to { stroke-dashoffset: 0; }
+}
