@@ -97,3 +97,37 @@ button:active:not(:disabled) { scale: 0.95; }
 @keyframes n-bubble { from { opacity: 0; scale: 0.86; translate: 0 10px; } }
 /* 押すときは素早く、離すとゆっくり戻る */
 button:active:not(:disabled) { transition-duration: 0.08s; }
+
+/* 入力バー：画面の下に固定されたアプリ風のバー */
+:root[data-design] .composer, :root[data-design] .composer:focus-within { margin: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); gap: 8px; align-items: flex-end; border: 0; border-top: 0.5px solid color-mix(in srgb, var(--text) 14%, transparent); border-radius: 0; box-shadow: none; background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: saturate(180%) blur(24px); -webkit-backdrop-filter: saturate(180%) blur(24px); }
+:root[data-design] .composer .composer-field, :root[data-design] .composer .composer-field:focus-within { display: flex; align-items: center; min-height: 38px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--text) 14%, transparent); border-radius: 19px; background: var(--bg, var(--panel)); box-shadow: none; }
+:root[data-design] .composer textarea { width: 100%; max-height: 120px; margin: 0; padding: 7px 0; border: 0; background: transparent; line-height: 22px; resize: none; }
+:root[data-design] .composer .composer-icon.plus { flex: none; width: 36px; height: 36px; margin: 1px 0; border-radius: 50%; }
+:root[data-design] .composer .send-btn { height: 36px; margin-block: 1px; margin-left: -8px; border-radius: 50%; }
+:root[data-design] .composer .send-btn.is-shown { width: 36px; margin-left: 0; }
+
+/* チャット上部：アイコンと名前を左寄せ */
+:root[data-design] .chat-head { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 4px; }
+:root[data-design] .chat-head .head-who { grid-column: 2; justify-self: start; max-width: 100%; flex-direction: row; justify-content: flex-start; gap: 10px; text-align: left; }
+:root[data-design] .chat-head .head-who > span:not(.avatar):last-child { display: flex; flex-direction: column; align-items: flex-start; }
+:root[data-design] .chat-head .head-actions { grid-column: 3; }
+@media (min-width: 760px) { :root[data-design] .chat-head .back-btn { display: none; } }
+
+/* ボトムシート：閉じるときは下へ下がりながら背景が消える */
+:root[data-design] :is(.sheet, .msg-menu).is-closing { animation: n-sheet-out 0.28s cubic-bezier(0.4, 0, 1, 1) forwards; pointer-events: none; }
+:root[data-design] .sheet-backdrop.is-closing { animation: n-fade-out 0.28s ease-in forwards; }
+@keyframes n-sheet-out { to { translate: 0 110%; } }
+@keyframes n-fade-out { to { opacity: 0; } }
+
+/* 背景は白（ライトのとき） */
+:root[data-theme="light"][data-design] { --bg: #fff; --bg-page: #fff; --bg-soft: #fff; --bg-surface: #fff; }
+:root[data-theme="light"][data-design] :is(body, .page, .page.profile-page, .page-wide .page-scroll, .thread-area, .thread) { background-color: #fff; }
+/* 白の上でも区切りが分かるように、細い線を付ける */
+:root[data-theme="light"][data-design] .profile-page :is(.note, .qr-card, .page-card, .profile-actions .pill:not(.primary)) { border: 1px solid #e8e8ea; }
+
+/* プロフィール：ボタンは数に合わせて横幅を分け、各ブロックは縦につぶれないようにする */
+:root[data-design] .profile-page > * { flex: none; }
+:root[data-design] .profile-page .profile-actions { display: flex; }
+:root[data-design] .profile-page .profile-actions .pill { flex: 1 1 0; min-width: 0; height: auto; }
+:root[data-design] .profile-page .profile-actions.wide-actions .pill { flex-direction: row; min-height: 48px; font-size: 15px; }
+:root[data-design] .profile-page .page-card { width: min(calc(100% - 32px), 488px); margin: 12px auto 0; box-sizing: border-box; }

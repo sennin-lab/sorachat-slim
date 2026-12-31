@@ -185,6 +185,13 @@ export function ChatView({
   const [friendship, setFriendship] = useState<FriendshipState | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
+  // 入力した行数に合わせて、入力欄の高さを伸び縮みさせる
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text, conversationId]);
   // 大きく見ている画像（メッセージのID）と、送信中かどうか
   const [imageViewingId, setImageViewingId] = useState<string | null>(null);
   const [sendingImage, setSendingImage] = useState(false);

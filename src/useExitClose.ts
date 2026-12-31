@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 // モーダルを閉じるとき、退場のアニメーションを流してから onClose を呼ぶ。
 // close(then) は、閉じた後に then（送信など）を先に実行する。二重に呼ばれても一度だけ動く。
-export function useExitClose(onClose: () => void, ms = 220) {
+export function useExitClose(onClose: () => void, ms = 280) {
   const [closing, setClosing] = useState(false);
   const started = useRef(false);
   const timer = useRef<number | undefined>(undefined);
