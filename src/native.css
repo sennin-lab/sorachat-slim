@@ -131,3 +131,7 @@ button:active:not(:disabled) { transition-duration: 0.08s; }
 :root[data-design] .profile-page .profile-actions .pill { flex: 1 1 0; min-width: 0; height: auto; }
 :root[data-design] .profile-page .profile-actions.wide-actions .pill { flex-direction: row; min-height: 48px; font-size: 15px; }
 :root[data-design] .profile-page .page-card { width: min(calc(100% - 32px), 488px); margin: 12px auto 0; box-sizing: border-box; }
+
+/* 相手の吹き出しは灰色（スタンプ・写真・投票・ゲームはそのまま） */
+:root[data-design] .thread .row:not(.mine) .bubble:not(.stamp):not(.photo):not(.image):not(.poll):not(.game) { background: #e9e9eb; border-color: transparent; color: #111; }
+:root[data-theme="dark"][data-design] .thread .row:not(.mine) .bubble:not(.stamp):not(.photo):not(.image):not(.poll):not(.game) { background: #2c2c2e; color: #f2f2f7; }
